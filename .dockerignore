@@ -1,0 +1,7 @@
+target/
+.localdb/
+.git/
+.idea/
+*.iml
+config/secrets-local.properties
+HELP.md

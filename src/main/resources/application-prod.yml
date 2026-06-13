@@ -1,0 +1,24 @@
+# Production / shared-dev profile: managed PostgreSQL (Neon).
+#
+# Provide these via environment variables (never commit secrets):
+#   DB_URL       e.g. jdbc:postgresql://<host>.neon.tech/<db>?sslmode=require
+#   DB_USER      database username
+#   DB_PASSWORD  database password
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX:10}
+      minimum-idle: 2
+      connection-timeout: 10000
+  jpa:
+    hibernate:
+      ddl-auto: validate
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics

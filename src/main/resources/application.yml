@@ -1,0 +1,108 @@
+spring:
+  # Loads local-only secrets (Google OAuth client id/secret) if present. In prod
+  # these come from real environment variables, so the import is optional.
+  config:
+    import: optional:file:./config/secrets-local.properties
+  application:
+    name: veloraa-lead-engine
+  # 'local' (default) uses the embedded PostgreSQL started by EmbeddedPostgresConfig.
+  # Set SPRING_PROFILES_ACTIVE=prod on deploy to use the Neon datasource instead.
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:local}
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Flyway is the single source of truth for schema; Hibernate only validates
+      # that entities match the migrated tables (and fails fast on drift).
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+
+server:
+  port: 8081
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+logging:
+  level:
+    org.flywaydb: info
+
+# ---- Application config -----------------------------------------------------
+veloraa:
+  auth:
+    jwt:
+      # Dev-only default; override with JWT_SECRET (>= 32 bytes) in prod.
+      secret: ${JWT_SECRET:dev-only-secret-please-change-0123456789-abcdefghijklmnopqrstuvwxyz}
+      access-ttl: PT15M
+    refresh:
+      ttl: P30D
+      cookie-name: veloraa_rt
+      cookie-secure: ${REFRESH_COOKIE_SECURE:false}   # true in prod (HTTPS)
+      # Lax works when SPA + API share a registrable domain (e.g. app./api.scoutsaas.com).
+      # Set None (with cookie-secure=true) if they're on different domains.
+      cookie-same-site: ${REFRESH_COOKIE_SAMESITE:Lax}
+    google:
+      client-id: ${GOOGLE_CLIENT_ID:}
+      client-secret: ${GOOGLE_CLIENT_SECRET:}
+      redirect-uri: ${GOOGLE_REDIRECT_URI:http://localhost:8081/api/v1/auth/google/callback}
+    # Where the callback sends the browser after setting the refresh cookie.
+    frontend-redirect: ${FRONTEND_REDIRECT:http://localhost:5173/auth/callback}
+    signup-bonus-credits: 20
+    signup-bonus-ttl: P30D
+    # Comma-separated emails promoted to platform ADMIN on sign-in (operator accounts).
+    admin-emails: ${ADMIN_EMAILS:}
+  ai:
+    gemini:
+      api-key: ${GEMINI_API_KEY:}
+      model: ${GEMINI_MODEL:gemini-2.0-flash}
+      base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com/v1beta}
+      timeout: PT45S
+      max-output-tokens: ${GEMINI_MAX_OUTPUT_TOKENS:2048}
+  crypto:
+    # Dev-only passphrase; override with TOKEN_ENCRYPTION_KEY in prod. Used to
+    # encrypt per-user Gmail OAuth tokens at rest (AES-256-GCM).
+    token-key: ${TOKEN_ENCRYPTION_KEY:dev-only-token-encryption-passphrase-change-me}
+  inbox:
+    gmail:
+      # Reuses the same Google OAuth client as login, with the Gmail send scope
+      # and its OWN redirect URI (register it on the OAuth client).
+      client-id: ${GOOGLE_CLIENT_ID:}
+      client-secret: ${GOOGLE_CLIENT_SECRET:}
+      redirect-uri: ${GMAIL_REDIRECT_URI:http://localhost:8081/api/v1/inbox/gmail/callback}
+      success-redirect: ${GMAIL_SUCCESS_REDIRECT:http://localhost:5173/?gmail=connected}
+      send-daily-limit: ${GMAIL_SEND_DAILY_LIMIT:50}
+      opt-out-footer: ${OUTREACH_OPT_OUT_FOOTER:Not relevant? Reply "unsubscribe" and I won't email again.}
+  aicost:
+    daily-limit: ${AI_DAILY_LIMIT:200}
+  ratelimit:
+    requests-per-minute: ${RATELIMIT_RPM:120}
+  cors:
+    # Comma-separated allowed frontend origins. In prod set CORS_ORIGINS to your SPA URL.
+    allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:5174,http://localhost:3000}
+  outreach:
+    # Cross-org contact guard: protect the shared lead pool from over-contact.
+    cooldown-days: ${OUTREACH_COOLDOWN_DAYS:21}
+    window-days: ${OUTREACH_WINDOW_DAYS:90}
+    max-distinct-orgs: ${OUTREACH_MAX_SENDERS:3}
+    email-hash-salt: ${SUPPRESS_HASH_SALT:veloraa-dev-suppress-salt-change-me}
+  billing:
+    currency: ${BILLING_CURRENCY:INR}
+    credit-expiry-days: ${CREDIT_EXPIRY_DAYS:365}
+    razorpay:
+      key-id: ${RAZORPAY_KEY_ID:}
+      key-secret: ${RAZORPAY_KEY_SECRET:}
+      # Set the same value in the Razorpay dashboard webhook config.
+      webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
