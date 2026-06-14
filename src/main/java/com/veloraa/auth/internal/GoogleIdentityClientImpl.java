@@ -39,6 +39,7 @@ class GoogleIdentityClientImpl implements GoogleIdentityClient {
                 .queryParam("state", state)
                 .queryParam("access_type", "offline")
                 .queryParam("include_granted_scopes", "true")
+                .encode() // percent-encode values (the space-separated scope) so URI.create() accepts it
                 .build()
                 .toUriString();
     }

@@ -48,6 +48,7 @@ class GmailOAuthService {
                 .queryParam("state", state)
                 .queryParam("access_type", "offline")
                 .queryParam("prompt", "consent") // force a refresh token every time
+                .encode() // percent-encode the space-separated scope so URI.create() accepts it
                 .build()
                 .toUriString();
     }
