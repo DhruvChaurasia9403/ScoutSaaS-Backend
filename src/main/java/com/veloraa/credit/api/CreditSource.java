@@ -12,5 +12,7 @@ public enum CreditSource {
     /** Granted by a subscription's monthly cycle. */
     SUBSCRIPTION,
     /** Manual platform-admin adjustment (reason required, audited). */
-    ADMIN
+    ADMIN,
+    /** Earned by referring a new user, or the bonus given to a referred user. */
+    REFERRAL
 }

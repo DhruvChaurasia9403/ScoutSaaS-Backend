@@ -17,6 +17,9 @@ import com.veloraa.org.api.OrgMemberView;
 import com.veloraa.org.api.OrgRole;
 import com.veloraa.org.api.OrganizationView;
 import com.veloraa.shared.error.AppException;
+import com.veloraa.support.api.SupportFacade;
+import com.veloraa.support.api.TicketStatus;
+import com.veloraa.support.api.TicketView;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -33,15 +36,17 @@ class AdminService implements AdminFacade {
     private final AnalyticsFacade analytics;
     private final NotificationFacade notifications;
     private final DiscoveryFacade discovery;
+    private final SupportFacade support;
 
     AdminService(OrgFacade orgs, UserDirectoryFacade users, CreditFacade credit, AnalyticsFacade analytics,
-                 NotificationFacade notifications, DiscoveryFacade discovery) {
+                 NotificationFacade notifications, DiscoveryFacade discovery, SupportFacade support) {
         this.orgs = orgs;
         this.users = users;
         this.credit = credit;
         this.analytics = analytics;
         this.notifications = notifications;
         this.discovery = discovery;
+        this.support = support;
     }
 
     @Override
@@ -83,6 +88,16 @@ class AdminService implements AdminFacade {
     @Override
     public AdminGeoView geoActivity() {
         return new AdminGeoView(discovery.leadGeoDistribution(300), users.userGeoDistribution(300));
+    }
+
+    @Override
+    public List<TicketView> listTickets() {
+        return support.listAll();
+    }
+
+    @Override
+    public TicketView updateTicketStatus(UUID ticketId, TicketStatus status) {
+        return support.updateStatus(ticketId, status);
     }
 
     @Override

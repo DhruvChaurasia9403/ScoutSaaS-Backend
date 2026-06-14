@@ -28,14 +28,16 @@ public class UserProvisioningService {
     private final OrgFacade organizations;
     private final CreditFacade credits;
     private final NotificationFacade notifications;
+    private final ReferralService referrals;
     private final AuthProperties properties;
 
     UserProvisioningService(UserRepository users, OrgFacade organizations, CreditFacade credits,
-                            NotificationFacade notifications, AuthProperties properties) {
+                            NotificationFacade notifications, ReferralService referrals, AuthProperties properties) {
         this.users = users;
         this.organizations = organizations;
         this.credits = credits;
         this.notifications = notifications;
+        this.referrals = referrals;
         this.properties = properties;
     }
 
@@ -77,6 +79,8 @@ public class UserProvisioningService {
             // Google / email users accept via the notice on the sign-in screen.
             user.acceptTerms(Instant.now());
         }
+        referrals.ensureReferralCode(user); // give every user a shareable code
+
         if (!organizations.listMembershipsForUser(user.getId()).isEmpty()) {
             return; // already provisioned
         }

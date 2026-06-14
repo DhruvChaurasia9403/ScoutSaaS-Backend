@@ -17,6 +17,8 @@ interface UserRepository extends JpaRepository<User, UUID> {
 
     Optional<User> findByEmail(String email);
 
+    Optional<User> findByReferralCode(String referralCode);
+
     /** Store a user's approximate location (its own transaction; called off the request thread). */
     @Modifying
     @Transactional

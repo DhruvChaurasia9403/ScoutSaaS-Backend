@@ -97,6 +97,9 @@ veloraa:
     enabled: ${GEOIP_ENABLED:false}
     url-template: ${GEOIP_URL_TEMPLATE:https://ipapi.co/{ip}/json/}
     refresh-after: ${GEOIP_REFRESH_AFTER:P7D}
+  support:
+    # Where "a user raised a support ticket" alerts are emailed. Defaults to the admin allowlist.
+    alert-emails: ${SUPPORT_ALERT_EMAILS:${ADMIN_EMAILS:}}
   inbox:
     gmail:
       # Reuses the same Google OAuth client as login, with the Gmail send scope

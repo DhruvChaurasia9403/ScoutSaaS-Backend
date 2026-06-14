@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 /**
  * Builds branded platform emails and hands them to the {@link PlatformMailer}. Owns
@@ -86,7 +87,44 @@ class NotificationService implements NotificationFacade {
                         + button(properties.getAppBaseUrl(), "View your account")));
     }
 
+    @Override
+    public void sendTicketRaised(List<String> toEmails, String fromEmail, String subject,
+                                 String description, String pageUrl) {
+        if (toEmails == null) {
+            return;
+        }
+        String body = page(
+                "New support ticket",
+                "<p>A user reported an issue.</p>"
+                        + "<table style=\"border-collapse:collapse;font-size:14px;margin:16px 0\">"
+                        + row("From", escape(fromEmail))
+                        + row("Subject", escape(subject))
+                        + (pageUrl == null || pageUrl.isBlank() ? "" : row("Page", escape(pageUrl)))
+                        + "</table>"
+                        + "<div style=\"white-space:pre-wrap;background:#0b1020;border:1px solid #232a4d;"
+                        + "border-radius:10px;padding:14px;color:#c7cbe6;font-size:14px\">" + escape(description) + "</div>");
+        for (String to : toEmails) {
+            safeSend(to, null, "[Ticket] " + truncate(subject), () -> body);
+        }
+    }
+
+    @Override
+    public void sendReferralReward(String toEmail, String toName, int credits) {
+        safeSend(toEmail, toName, "You earned " + credits + " referral credits", () -> page(
+                "Thanks for sharing" + greetingSuffix(toName),
+                "<p>Someone you invited just joined " + BRAND + ", so we've added <strong>" + credits
+                        + " credits</strong> to your account. Keep sharing to earn more.</p>"
+                        + button(properties.getAppBaseUrl(), "Open " + BRAND)));
+    }
+
     // ---- internals ------------------------------------------------------------
+
+    private static String truncate(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value.length() <= 80 ? value : value.substring(0, 77) + "...";
+    }
 
     private interface Body {
         String render();

@@ -65,6 +65,9 @@ public class User extends BaseEntity {
     @Column(name = "locked_until")
     private Instant lockedUntil;
 
+    @Column(name = "referral_code")
+    private String referralCode;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "platform_role", nullable = false)
     private PlatformRole platformRole = PlatformRole.USER;
@@ -171,6 +174,14 @@ public class User extends BaseEntity {
 
     void applyPlatformRole(PlatformRole platformRole) {
         this.platformRole = platformRole;
+    }
+
+    public String getReferralCode() {
+        return referralCode;
+    }
+
+    void setReferralCode(String referralCode) {
+        this.referralCode = referralCode;
     }
 
     // ---- terms acceptance -----------------------------------------------------

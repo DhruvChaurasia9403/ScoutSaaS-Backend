@@ -1,5 +1,7 @@
 package com.veloraa.mail.api;
 
+import java.util.List;
+
 /**
  * Platform transactional emails, sent from the company address. Other modules call
  * these at lifecycle points (signup, verification, password reset, credit grant,
@@ -22,6 +24,12 @@ public interface NotificationFacade {
 
     /** Payment receipt after a successful purchase. */
     void sendPaymentReceipt(String toEmail, String toName, Receipt receipt);
+
+    /** Alert the operator(s) that a user raised a support ticket. */
+    void sendTicketRaised(List<String> toEmails, String fromEmail, String subject, String description, String pageUrl);
+
+    /** Tell a user they earned referral credits. */
+    void sendReferralReward(String toEmail, String toName, int credits);
 
     /** Receipt line items resolved by the billing module. */
     record Receipt(String packCode, int credits, long amountMinor, String currency, String paymentId) {

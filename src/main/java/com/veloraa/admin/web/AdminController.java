@@ -8,8 +8,11 @@ import com.veloraa.admin.api.PlatformStatsView;
 import com.veloraa.auth.api.AuthPrincipal;
 import com.veloraa.auth.api.PlatformRole;
 import com.veloraa.shared.error.AppException;
+import com.veloraa.support.api.TicketStatus;
+import com.veloraa.support.api.TicketView;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -48,6 +51,20 @@ class AdminController {
         return admin.geoActivity();
     }
 
+    @GetMapping("/tickets")
+    List<TicketView> tickets(@AuthenticationPrincipal AuthPrincipal principal) {
+        requireAdmin(principal);
+        return admin.listTickets();
+    }
+
+    @PatchMapping("/tickets/{ticketId}")
+    TicketView updateTicket(@PathVariable UUID ticketId,
+                            @RequestBody UpdateTicketRequest request,
+                            @AuthenticationPrincipal AuthPrincipal principal) {
+        requireAdmin(principal);
+        return admin.updateTicketStatus(ticketId, request.status());
+    }
+
     @GetMapping("/orgs/{orgId}")
     AdminOrgDetailView orgDetail(@PathVariable UUID orgId, @AuthenticationPrincipal AuthPrincipal principal) {
         requireAdmin(principal);
@@ -70,5 +87,8 @@ class AdminController {
     }
 
     record AdjustCreditsRequest(int amount, String reason) {
+    }
+
+    record UpdateTicketRequest(TicketStatus status) {
     }
 }
