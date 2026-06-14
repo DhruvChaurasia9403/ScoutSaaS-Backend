@@ -119,9 +119,12 @@ class LeadIngestionService {
      */
     private void lockLead(UUID leadId) {
         long key = leadId.getMostSignificantBits() ^ leadId.getLeastSignificantBits();
-        entityManager.createNativeQuery("SELECT pg_advisory_xact_lock(:key)")
+        // pg_advisory_xact_lock returns void; wrap it in a derived table so the result set
+        // is a plain integer (Hibernate 6 can't map a bare void-returning function). The
+        // VOLATILE lock function still executes when the subquery is evaluated.
+        entityManager.createNativeQuery("SELECT 1 FROM (SELECT pg_advisory_xact_lock(:key)) AS lock_acquired")
                 .setParameter("key", key)
-                .getResultList();
+                .getSingleResult();
     }
 
     /**
