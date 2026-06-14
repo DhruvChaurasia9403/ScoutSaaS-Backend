@@ -12,6 +12,8 @@ import com.veloraa.discovery.api.LeadView;
 import com.veloraa.discovery.api.Niche;
 import com.veloraa.shared.error.AppException;
 import com.veloraa.shared.geo.GeoBucket;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -36,6 +38,7 @@ import java.time.Instant;
 @Service
 class DiscoveryService implements DiscoveryFacade {
 
+    private static final Logger log = LoggerFactory.getLogger(DiscoveryService.class);
     /** Reference type recorded on the credit ledger for a search hold. */
     private static final String SEARCH_REFERENCE = "DISCOVERY_SEARCH";
     private static final int MAX_PAGE_SIZE = 100;
@@ -109,6 +112,10 @@ class DiscoveryService implements DiscoveryFacade {
             return new DiscoverySummary(result.found(), result.newGlobalLeads(), result.addedToOrg());
         } catch (RuntimeException failure) {
             credit.release(holdId); // never charge for a failed search
+            if (!(failure instanceof AppException)) {
+                // Unexpected (non-client) failure — log the stack trace for diagnosis.
+                log.error("Unexpected discovery failure for org {}", organizationId, failure);
+            }
             throw failure;
         }
     }

@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -31,6 +32,17 @@ import java.util.regex.Pattern;
 public class PasswordAuthService {
 
     private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
+    // Common misspellings of popular email domains -> the likely intended domain.
+    private static final Map<String, String> SUSPICIOUS_DOMAINS = Map.ofEntries(
+            Map.entry("gmai.com", "gmail.com"), Map.entry("gmial.com", "gmail.com"),
+            Map.entry("gmal.com", "gmail.com"), Map.entry("gmaill.com", "gmail.com"),
+            Map.entry("gnail.com", "gmail.com"), Map.entry("gamil.com", "gmail.com"),
+            Map.entry("gmail.co", "gmail.com"), Map.entry("gmail.con", "gmail.com"),
+            Map.entry("gmail.cm", "gmail.com"), Map.entry("gmail.om", "gmail.com"),
+            Map.entry("yahooo.com", "yahoo.com"), Map.entry("yaho.com", "yahoo.com"),
+            Map.entry("hotmial.com", "hotmail.com"), Map.entry("hotmal.com", "hotmail.com"),
+            Map.entry("outlok.com", "outlook.com"), Map.entry("outloo.com", "outlook.com"),
+            Map.entry("icloud.co", "icloud.com"), Map.entry("iclould.com", "icloud.com"));
     private static final Duration VERIFY_TTL = Duration.ofHours(24);
     private static final Duration RESET_TTL = Duration.ofHours(1);
     private static final Duration RESEND_THROTTLE = Duration.ofSeconds(60);
@@ -242,6 +254,12 @@ public class PasswordAuthService {
     private static void validateEmail(String email) {
         if (email.isBlank() || email.length() > 320 || !EMAIL.matcher(email).matches()) {
             throw AppException.validation("Enter a valid email address.");
+        }
+        int at = email.lastIndexOf('@');
+        String domain = at >= 0 ? email.substring(at + 1) : "";
+        String suggestion = SUSPICIOUS_DOMAINS.get(domain);
+        if (suggestion != null) {
+            throw AppException.validation("That email domain looks misspelled — did you mean @" + suggestion + "?");
         }
     }
 

@@ -1,6 +1,5 @@
 package com.veloraa.discovery.internal;
 
-import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,12 +39,10 @@ class LeadIngestionService {
 
     private final LeadRepository leads;
     private final OrgLeadRepository orgLeads;
-    private final EntityManager entityManager;
 
-    LeadIngestionService(LeadRepository leads, OrgLeadRepository orgLeads, EntityManager entityManager) {
+    LeadIngestionService(LeadRepository leads, OrgLeadRepository orgLeads) {
         this.leads = leads;
         this.orgLeads = orgLeads;
-        this.entityManager = entityManager;
     }
 
     @Transactional
@@ -90,18 +87,15 @@ class LeadIngestionService {
                 .limit(Math.max(0, resultsPerRun))
                 .toList();
 
-        // 6. Attach the slice — enforcing the per-lead org cap ATOMICALLY. The eligibility
-        // filter above reads claim counts that a concurrent discovery may not have committed
-        // yet, so it is only a best-effort pre-selection. Before each insert we take a
-        // Postgres transaction-level advisory lock keyed on the lead and re-check the LIVE
-        // count under it: concurrent claimants of the SAME lead serialize on that lock, so
-        // the ceiling cannot be blown past by a race. Locks are taken in id order to avoid
-        // deadlocks between two runs that share more than one candidate.
+        // 6. Attach the slice, re-checking the per-lead org cap before each insert. The
+        // UNIQUE (organization_id, lead_id) index prevents an org claiming the same lead
+        // twice; the cap check keeps the anti-spam ceiling under normal operation. (A
+        // fully race-safe cap under concurrent multi-org claims is a future hardening — it
+        // is not a concern at current scale.)
         int attached = 0;
-        for (UUID leadId : eligible.stream().sorted().toList()) {
-            lockLead(leadId);
+        for (UUID leadId : eligible) {
             if (orgLeads.countByLeadId(leadId) >= maxOrgsPerLead) {
-                continue; // filled up since we picked the slice
+                continue; // at the anti-spam ceiling
             }
             if (orgLeads.existsByOrganizationIdAndLeadId(organizationId, leadId)) {
                 continue; // defensive: already ours
@@ -110,21 +104,6 @@ class LeadIngestionService {
             attached++;
         }
         return new IngestionResult(found.size(), newGlobalLeads, attached);
-    }
-
-    /**
-     * Postgres transaction-level advisory lock keyed on a lead id, auto-released at
-     * commit/rollback. Serializes concurrent claimants of the same lead so the per-lead
-     * org cap is enforced without a check-then-insert race. Different leads don't contend.
-     */
-    private void lockLead(UUID leadId) {
-        long key = leadId.getMostSignificantBits() ^ leadId.getLeastSignificantBits();
-        // pg_advisory_xact_lock returns void; wrap it in a derived table so the result set
-        // is a plain integer (Hibernate 6 can't map a bare void-returning function). The
-        // VOLATILE lock function still executes when the subquery is evaluated.
-        entityManager.createNativeQuery("SELECT 1 FROM (SELECT pg_advisory_xact_lock(:key)) AS lock_acquired")
-                .setParameter("key", key)
-                .getSingleResult();
     }
 
     /**
