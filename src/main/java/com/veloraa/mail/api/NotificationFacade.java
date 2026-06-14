@@ -31,6 +31,9 @@ public interface NotificationFacade {
     /** Tell a user they earned referral credits. */
     void sendReferralReward(String toEmail, String toName, int credits);
 
+    /** Tell a user their bulk auto-send finished. */
+    void sendBulkComplete(String toEmail, String toName, int sent, int skipped, int failed);
+
     /** Receipt line items resolved by the billing module. */
     record Receipt(String packCode, int credits, long amountMinor, String currency, String paymentId) {
     }

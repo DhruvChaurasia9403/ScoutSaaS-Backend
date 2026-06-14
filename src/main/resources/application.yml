@@ -100,6 +100,16 @@ veloraa:
   support:
     # Where "a user raised a support ticket" alerts are emailed. Defaults to the admin allowlist.
     alert-emails: ${SUPPORT_ALERT_EMAILS:${ADMIN_EMAILS:}}
+  bulk:
+    # Background auto-send to the org's contactable, un-contacted leads via the user's Gmail.
+    # Reuses analyze/generate/send, so credits, suppression, contact policy and the Gmail
+    # daily cap are all enforced there. daily-send-cap stays under Gmail's ~50/day.
+    enabled: ${BULK_ENABLED:true}
+    credits-per-lead: ${BULK_CREDITS_PER_LEAD:2}
+    daily-send-cap: ${BULK_DAILY_SEND_CAP:40}
+    batch-per-tick: ${BULK_BATCH_PER_TICK:5}
+    max-batch: ${BULK_MAX_BATCH:200}
+    tick-ms: ${BULK_TICK_MS:60000}
   inbox:
     gmail:
       # Reuses the same Google OAuth client as login, with the Gmail send scope

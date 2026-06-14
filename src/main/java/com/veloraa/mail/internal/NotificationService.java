@@ -109,6 +109,20 @@ class NotificationService implements NotificationFacade {
     }
 
     @Override
+    public void sendBulkComplete(String toEmail, String toName, int sent, int skipped, int failed) {
+        safeSend(toEmail, toName, "Your auto-send finished — " + sent + " emails sent", () -> page(
+                "Auto-send complete" + greetingSuffix(toName),
+                "<p>Your bulk outreach run has finished.</p>"
+                        + "<table style=\"border-collapse:collapse;font-size:14px;margin:16px 0\">"
+                        + row("Sent", String.valueOf(sent))
+                        + row("Skipped", String.valueOf(skipped))
+                        + row("Failed", String.valueOf(failed))
+                        + "</table>"
+                        + "<p>Replies land straight in your inbox.</p>"
+                        + button(properties.getAppBaseUrl() + "/inbox", "View your inbox")));
+    }
+
+    @Override
     public void sendReferralReward(String toEmail, String toName, int credits) {
         safeSend(toEmail, toName, "You earned " + credits + " referral credits", () -> page(
                 "Thanks for sharing" + greetingSuffix(toName),
