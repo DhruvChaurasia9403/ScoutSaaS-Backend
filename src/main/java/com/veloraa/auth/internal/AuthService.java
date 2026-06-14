@@ -75,9 +75,37 @@ public class AuthService {
                 user.getPlatformRole(), organizations.listMembershipsForUser(userId));
     }
 
+    /** Update the user's display name (used on outreach sign-offs and the profile UI). */
+    @Transactional
+    public MeView updateProfile(UUID userId, String name) {
+        if (name == null || name.isBlank() || name.trim().length() > 200) {
+            throw AppException.validation("Name is required (max 200 characters).");
+        }
+        User user = users.findById(userId)
+                .orElseThrow(() -> AppException.unauthenticated("User not found."));
+        user.changeName(name.trim());
+        return new MeView(user.getId(), user.getEmail(), user.getName(), user.getAvatarUrl(),
+                user.getPlatformRole(), organizations.listMembershipsForUser(userId));
+    }
+
+    /** A user's own data, for the GDPR/DPDP "download my data" export. */
+    @Transactional(readOnly = true)
+    public AccountExport exportData(UUID userId) {
+        User user = users.findById(userId)
+                .orElseThrow(() -> AppException.unauthenticated("User not found."));
+        return new AccountExport(user.getId(), user.getEmail(), user.getName(), user.getAvatarUrl(),
+                user.getPlatformRole(), user.isEmailVerified(), user.getTermsAcceptedAt(),
+                organizations.listMembershipsForUser(userId));
+    }
+
     /** Access token (for the body) + refresh token (for the cookie). */
     public record TokenPair(String accessToken, long accessExpiresInSeconds,
                             String refreshToken, Instant refreshExpiresAt) {
+    }
+
+    public record AccountExport(UUID id, String email, String name, String avatarUrl, PlatformRole role,
+                                boolean emailVerified, Instant termsAcceptedAt,
+                                List<OrgMembershipView> organizations) {
     }
 
     public record MeView(UUID id, String email, String name, String avatarUrl, PlatformRole role,

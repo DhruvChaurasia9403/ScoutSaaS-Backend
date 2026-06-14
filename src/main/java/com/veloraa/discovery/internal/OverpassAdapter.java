@@ -3,6 +3,7 @@ package com.veloraa.discovery.internal;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.veloraa.discovery.api.DiscoveryRequest;
+import com.veloraa.discovery.api.Niche;
 import com.veloraa.shared.error.AppException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,9 +16,13 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Pulls businesses from the OpenStreetMap Overpass API for a city. Returns every
@@ -47,7 +52,8 @@ class OverpassAdapter implements LeadSourceAdapter {
 
     @Override
     public List<DiscoveredBusiness> search(DiscoveryRequest request) {
-        String query = buildQuery(request.city());
+        Set<Niche> niches = resolveNiches(request.niches());
+        String query = buildQuery(request.city(), Niche.selectorsByTag(niches));
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
         form.add("data", query);
 
@@ -64,29 +70,54 @@ class OverpassAdapter implements LeadSourceAdapter {
             throw AppException.upstream("Lead source (Overpass) is unavailable right now. Please try again.");
         }
 
-        List<DiscoveredBusiness> businesses = parse(body, request);
-        String category = request.category();
-        if (category != null && !category.isBlank()) {
-            String wanted = category.toLowerCase();
-            businesses = businesses.stream()
-                    .filter(b -> b.category() != null && b.category().toLowerCase().contains(wanted))
-                    .toList();
-        }
-        return businesses;
+        // Safety net: the query is already niche-scoped, but a returned element can
+        // carry several tags - keep only those whose category is in the chosen set.
+        Set<String> accepted = Niche.acceptedValues(niches).stream()
+                .map(v -> v.toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
+        return parse(body, request).stream()
+                .filter(b -> b.category() != null && accepted.contains(b.category().toLowerCase(Locale.ROOT)))
+                .toList();
     }
 
-    private static String buildQuery(String city) {
-        return "[out:json][timeout:90];"
-                + "area[\"name\"=\"" + city.replace("\"", "") + "\"]->.searchArea;"
-                + "("
-                + "  node[\"shop\"](area.searchArea);"
-                + "  way[\"shop\"](area.searchArea);"
-                + "  node[\"amenity\"~\"restaurant|cafe|bar|pub|dentist|clinic|pharmacy\"](area.searchArea);"
-                + "  way[\"amenity\"~\"restaurant|cafe|bar|pub|dentist|clinic|pharmacy\"](area.searchArea);"
-                + "  node[\"craft\"](area.searchArea);"
-                + "  way[\"craft\"](area.searchArea);"
-                + ");"
-                + "out center tags;";
+    /** Resolve the request's niche keys to the catalog, dropping unknowns. At least one must be valid. */
+    private static Set<Niche> resolveNiches(List<String> keys) {
+        Set<Niche> niches = EnumSet.noneOf(Niche.class);
+        if (keys != null) {
+            for (String key : keys) {
+                Niche niche = Niche.fromKey(key);
+                if (niche != null) {
+                    niches.add(niche);
+                }
+            }
+        }
+        if (niches.isEmpty()) {
+            throw AppException.validation("Select at least one valid niche to search.");
+        }
+        return niches;
+    }
+
+    private static String buildQuery(String city, Map<String, Set<String>> selectorsByTag) {
+        StringBuilder query = new StringBuilder("[out:json][timeout:90];")
+                .append("area[\"name\"=\"").append(sanitizeCity(city)).append("\"]->.searchArea;(");
+        for (Map.Entry<String, Set<String>> entry : selectorsByTag.entrySet()) {
+            String tag = entry.getKey();
+            String regex = "^(" + String.join("|", entry.getValue()) + ")$";
+            query.append("node[\"").append(tag).append("\"~\"").append(regex).append("\"](area.searchArea);");
+            query.append("way[\"").append(tag).append("\"~\"").append(regex).append("\"](area.searchArea);");
+        }
+        return query.append(");out center tags;").toString();
+    }
+
+    /**
+     * The city is the only user-controlled value interpolated into the Overpass QL
+     * string. Strip the characters that could break out of (or escape) the quoted
+     * {@code "name"="..."} literal — double quotes, backslashes and control chars —
+     * and bound the length. Overpass is read-only OSM, but this keeps the query
+     * well-formed and injection-proof regardless of input.
+     */
+    private static String sanitizeCity(String city) {
+        String cleaned = city.replaceAll("[\"\\\\\\p{Cntrl}]", "").trim();
+        return cleaned.length() > 120 ? cleaned.substring(0, 120) : cleaned;
     }
 
     private List<DiscoveredBusiness> parse(String json, DiscoveryRequest request) {
@@ -109,7 +140,10 @@ class OverpassAdapter implements LeadSourceAdapter {
                     continue;
                 }
 
-                String category = firstNonBlank(text(tags, "shop"), text(tags, "amenity"), text(tags, "craft"));
+                String category = "";
+                for (String categoryTag : Niche.CATEGORY_TAGS) {
+                    category = firstNonBlank(category, text(tags, categoryTag));
+                }
                 String street = text(tags, "addr:street");
                 String houseNumber = text(tags, "addr:housenumber");
                 String address = (street + " " + houseNumber).trim();

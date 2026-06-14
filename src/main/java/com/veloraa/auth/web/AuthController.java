@@ -3,17 +3,25 @@ package com.veloraa.auth.web;
 import com.veloraa.auth.api.AuthPrincipal;
 import com.veloraa.auth.internal.AuthProperties;
 import com.veloraa.auth.internal.AuthService;
+import com.veloraa.auth.internal.PasswordAuthService;
+import com.veloraa.auth.internal.UserGeoService;
 import com.veloraa.shared.error.AppException;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.CookieValue;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -38,11 +46,16 @@ class AuthController {
     private static final String STATE_COOKIE_PATH = "/api/v1/auth";
 
     private final AuthService authService;
+    private final PasswordAuthService passwordAuth;
+    private final UserGeoService userGeo;
     private final AuthProperties properties;
     private final SecureRandom random = new SecureRandom();
 
-    AuthController(AuthService authService, AuthProperties properties) {
+    AuthController(AuthService authService, PasswordAuthService passwordAuth, UserGeoService userGeo,
+                   AuthProperties properties) {
         this.authService = authService;
+        this.passwordAuth = passwordAuth;
+        this.userGeo = userGeo;
         this.properties = properties;
     }
 
@@ -95,11 +108,87 @@ class AuthController {
     }
 
     @GetMapping("/me")
-    AuthService.MeView me(@AuthenticationPrincipal AuthPrincipal principal) {
+    AuthService.MeView me(@AuthenticationPrincipal AuthPrincipal principal, HttpServletRequest request) {
+        // Best-effort, off-thread, throttled, opt-in (veloraa.geoip.enabled): record approx. location.
+        userGeo.recordLoginLocation(principal.userId(), clientIp(request));
         return authService.me(principal.userId());
     }
 
+    @PatchMapping("/me")
+    AuthService.MeView updateProfile(@AuthenticationPrincipal AuthPrincipal principal,
+                                     @Valid @RequestBody UpdateProfileRequest body) {
+        return authService.updateProfile(principal.userId(), body.name());
+    }
+
+    /** GDPR/DPDP "download my data". */
+    @GetMapping("/me/export")
+    AuthService.AccountExport exportData(@AuthenticationPrincipal AuthPrincipal principal) {
+        return authService.exportData(principal.userId());
+    }
+
+    /** Delete (soft-delete + anonymize) the account and clear the session. */
+    @DeleteMapping("/me")
+    ResponseEntity<Void> deleteAccount(@AuthenticationPrincipal AuthPrincipal principal,
+                                       @RequestBody(required = false) DeleteAccountRequest body) {
+        passwordAuth.deleteAccount(principal.userId(), body == null ? null : body.password());
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE,
+                        expireCookie(properties.getRefresh().getCookieName(), STATE_COOKIE_PATH).toString())
+                .build();
+    }
+
+    // ---- email + password -----------------------------------------------------
+
+    private static final MessageResponse GENERIC =
+            new MessageResponse("If that email can be used, we've sent a message with the next steps.");
+
+    @PostMapping("/register")
+    ResponseEntity<MessageResponse> register(@Valid @RequestBody RegisterRequest body) {
+        passwordAuth.register(body.email(), body.name(), body.password());
+        return ResponseEntity.accepted().body(GENERIC); // generic: never reveal whether the email existed
+    }
+
+    @PostMapping("/verify-email")
+    ResponseEntity<TokenResponse> verifyEmail(@Valid @RequestBody TokenBody body) {
+        return withSession(passwordAuth.verifyEmail(body.token()));
+    }
+
+    @PostMapping("/resend-verification")
+    ResponseEntity<MessageResponse> resendVerification(@Valid @RequestBody EmailBody body) {
+        passwordAuth.resendVerification(body.email());
+        return ResponseEntity.accepted().body(GENERIC);
+    }
+
+    @PostMapping("/login")
+    ResponseEntity<TokenResponse> login(@Valid @RequestBody LoginRequest body) {
+        return withSession(passwordAuth.login(body.email(), body.password()));
+    }
+
+    @PostMapping("/forgot-password")
+    ResponseEntity<MessageResponse> forgotPassword(@Valid @RequestBody EmailBody body) {
+        passwordAuth.requestPasswordReset(body.email());
+        return ResponseEntity.accepted().body(GENERIC);
+    }
+
+    @PostMapping("/reset-password")
+    ResponseEntity<TokenResponse> resetPassword(@Valid @RequestBody ResetRequest body) {
+        return withSession(passwordAuth.resetPassword(body.token(), body.password()));
+    }
+
+    @PostMapping("/change-password")
+    ResponseEntity<TokenResponse> changePassword(@AuthenticationPrincipal AuthPrincipal principal,
+                                                 @Valid @RequestBody ChangePasswordRequest body) {
+        return withSession(passwordAuth.changePassword(principal.userId(), body.oldPassword(), body.newPassword()));
+    }
+
     // ---- helpers --------------------------------------------------------------
+
+    /** Set the rotated refresh cookie and return the access token (used by all auto-login endpoints). */
+    private ResponseEntity<TokenResponse> withSession(AuthService.TokenPair tokens) {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.SET_COOKIE, refreshCookie(tokens.refreshToken(), tokens.refreshExpiresAt()).toString())
+                .body(new TokenResponse(tokens.accessToken(), tokens.accessExpiresInSeconds()));
+    }
 
     private ResponseCookie refreshCookie(String value, Instant expiresAt) {
         return baseCookie(properties.getRefresh().getCookieName(), value)
@@ -117,6 +206,14 @@ class AuthController {
                 .httpOnly(true)
                 .secure(properties.getRefresh().isCookieSecure())
                 .sameSite(properties.getRefresh().getCookieSameSite());
+    }
+
+    private static String clientIp(HttpServletRequest request) {
+        String forwarded = request.getHeader("X-Forwarded-For");
+        if (forwarded != null && !forwarded.isBlank()) {
+            return forwarded.split(",")[0].trim();
+        }
+        return request.getRemoteAddr();
     }
 
     private static String readCookie(HttpServletRequest request, String name) {
@@ -138,5 +235,32 @@ class AuthController {
     }
 
     record TokenResponse(String accessToken, long expiresIn) {
+    }
+
+    record MessageResponse(String message) {
+    }
+
+    record RegisterRequest(@NotBlank @Email String email, @NotBlank String name, @NotBlank String password) {
+    }
+
+    record LoginRequest(@NotBlank String email, @NotBlank String password) {
+    }
+
+    record EmailBody(@NotBlank @Email String email) {
+    }
+
+    record TokenBody(@NotBlank String token) {
+    }
+
+    record ResetRequest(@NotBlank String token, @NotBlank String password) {
+    }
+
+    record ChangePasswordRequest(String oldPassword, @NotBlank String newPassword) {
+    }
+
+    record UpdateProfileRequest(@NotBlank String name) {
+    }
+
+    record DeleteAccountRequest(String password) {
     }
 }

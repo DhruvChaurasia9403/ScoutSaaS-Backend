@@ -83,6 +83,12 @@ public class RefreshTokenService {
                 .ifPresent(token -> tokens.revokeFamily(token.getFamilyId(), Instant.now()));
     }
 
+    /** Revoke EVERY active session for a user (password change / reset). */
+    @Transactional
+    public void revokeAllForUser(UUID userId) {
+        tokens.revokeAllForUser(userId, Instant.now());
+    }
+
     private String randomToken() {
         byte[] bytes = new byte[32];
         random.nextBytes(bytes);

@@ -20,4 +20,17 @@ record DiscoveredBusiness(
     boolean hasWebsite() {
         return website != null && !website.isBlank();
     }
+
+    /**
+     * Whether this business is reachable through at least one channel. Businesses
+     * with no email, phone, or website are dropped at ingestion - we never surface a
+     * lead a user could not actually contact.
+     */
+    boolean hasContact() {
+        return notBlank(email) || notBlank(phone) || notBlank(website);
+    }
+
+    private static boolean notBlank(String value) {
+        return value != null && !value.isBlank();
+    }
 }

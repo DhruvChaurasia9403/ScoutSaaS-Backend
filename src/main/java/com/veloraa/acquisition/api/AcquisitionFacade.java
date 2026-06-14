@@ -16,6 +16,12 @@ public interface AcquisitionFacade {
     /** All drafts for a lead, newest first. */
     List<OutreachView> list(UUID organizationId, UUID orgLeadId);
 
+    /**
+     * The org's outbound inbox: one thread per contacted lead (with its messages),
+     * most-recently-active first. Powers the dynamic Inbox screen.
+     */
+    List<InboxThreadView> listInbox(UUID organizationId);
+
     /** Save manual edits to a draft. */
     OutreachView update(UUID organizationId, UUID messageId, String subject, String body);
 

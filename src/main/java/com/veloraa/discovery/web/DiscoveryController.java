@@ -4,6 +4,7 @@ import com.veloraa.auth.api.AuthPrincipal;
 import com.veloraa.discovery.api.DiscoveryFacade;
 import com.veloraa.discovery.api.DiscoveryRequest;
 import com.veloraa.discovery.api.DiscoverySummary;
+import com.veloraa.discovery.api.LeadPage;
 import com.veloraa.discovery.api.LeadStage;
 import com.veloraa.discovery.api.LeadView;
 import com.veloraa.org.api.OrgAccessFacade;
@@ -44,11 +45,14 @@ class DiscoveryController {
     }
 
     @GetMapping("/leads")
-    List<LeadView> leads(@PathVariable UUID orgId,
-                         @RequestParam(required = false) LeadStage stage,
-                         @AuthenticationPrincipal AuthPrincipal principal) {
+    LeadPage leads(@PathVariable UUID orgId,
+                   @RequestParam(required = false) LeadStage stage,
+                   @RequestParam(required = false) String niche,
+                   @RequestParam(defaultValue = "0") int page,
+                   @RequestParam(defaultValue = "20") int size,
+                   @AuthenticationPrincipal AuthPrincipal principal) {
         orgAccess.require(orgId, principal.userId(), OrgRole.MEMBER);
-        return discovery.listLeads(orgId, stage);
+        return discovery.listLeads(orgId, stage, niche, page, size);
     }
 
     @GetMapping("/leads/{orgLeadId}")

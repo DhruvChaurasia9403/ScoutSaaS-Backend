@@ -1,7 +1,11 @@
 package com.veloraa.auth.api;
 
+import com.veloraa.shared.geo.GeoBucket;
+
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /** Minimal user lookups for other modules (e.g. admin showing owner/member emails). */
@@ -10,6 +14,16 @@ public interface UserDirectoryFacade {
     /** Emails for the given user ids (missing ids are simply absent from the map). */
     Map<UUID, String> emailsByIds(Collection<UUID> userIds);
 
+    /** Email + display name for a single user (for addressing platform emails). */
+    Optional<UserContact> findContact(UUID userId);
+
     /** Total registered users (for platform stats). */
     long userCount();
+
+    /** Approximate user locations, bucketed for the admin globe (admin use; empty unless geoip enabled). */
+    List<GeoBucket> userGeoDistribution(int limit);
+
+    /** A user's email and display name. */
+    record UserContact(UUID userId, String email, String name) {
+    }
 }

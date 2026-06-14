@@ -3,6 +3,10 @@ target/
 .localdb/
 config/secrets-local.properties
 .mvn/wrapper/maven-wrapper.jar
+
+# JVM crash dumps (from OOM during low-RAM test runs)
+hs_err_pid*.log
+replay_pid*.log
 !**/src/main/**/target/
 !**/src/test/**/target/
 

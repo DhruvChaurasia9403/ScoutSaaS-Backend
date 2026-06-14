@@ -1,12 +1,15 @@
 package com.veloraa.auth.internal;
 
 import com.veloraa.auth.api.UserDirectoryFacade;
+import com.veloraa.shared.geo.GeoBucket;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -31,7 +34,30 @@ class UserDirectoryService implements UserDirectoryFacade {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<UserContact> findContact(UUID userId) {
+        if (userId == null) {
+            return Optional.empty();
+        }
+        return users.findById(userId)
+                .map(user -> new UserContact(user.getId(), user.getEmail(), user.getName()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public long userCount() {
         return users.count();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<GeoBucket> userGeoDistribution(int limit) {
+        int safeLimit = Math.max(1, Math.min(limit, 1000));
+        return users.aggregateUserGeo(safeLimit).stream()
+                .map(row -> new GeoBucket(
+                        ((Number) row[0]).doubleValue(),
+                        ((Number) row[1]).doubleValue(),
+                        row[2] == null ? null : row[2].toString(),
+                        ((Number) row[3]).longValue()))
+                .toList();
     }
 }

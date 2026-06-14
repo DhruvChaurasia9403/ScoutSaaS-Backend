@@ -15,6 +15,9 @@ interface OutreachMessageRepository extends JpaRepository<OutreachMessage, UUID>
 
     List<OutreachMessage> findByOrgLeadIdOrderByCreatedAtDesc(UUID orgLeadId);
 
+    /** Every outreach message for an org, most-recently-touched first - the inbox feed. */
+    List<OutreachMessage> findByOrganizationIdOrderByUpdatedAtDesc(UUID organizationId);
+
     Optional<OutreachMessage> findByIdAndOrganizationId(UUID id, UUID organizationId);
 
     long countByOrgLeadId(UUID orgLeadId);

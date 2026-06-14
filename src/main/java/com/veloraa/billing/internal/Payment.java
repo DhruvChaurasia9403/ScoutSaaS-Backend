@@ -65,12 +65,28 @@ class Payment extends BaseEntity {
         return organizationId;
     }
 
+    UUID getUserId() {
+        return userId;
+    }
+
     String getPackCode() {
         return packCode;
     }
 
     int getCredits() {
         return credits;
+    }
+
+    long getAmountMinor() {
+        return amountMinor;
+    }
+
+    String getCurrency() {
+        return currency;
+    }
+
+    String getProviderPaymentId() {
+        return providerPaymentId;
     }
 
     String getProviderOrderId() {

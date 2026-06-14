@@ -21,11 +21,30 @@ import io.jsonwebtoken.security.Keys;
 @Service
 public class JwtService {
 
+    /** HS256 needs >= 256 bits of key. Below this {@code Keys.hmacShaKeyFor} also rejects it. */
+    private static final int MIN_SECRET_BYTES = 32;
+
     private final SecretKey key;
     private final Duration accessTtl;
 
     JwtService(AuthProperties properties) {
-        this.key = Keys.hmacShaKeyFor(properties.getJwt().getSecret().getBytes(StandardCharsets.UTF_8));
+        // Fail fast on a missing/weak secret: the entire auth model (including the
+        // platform ADMIN role) is trusted from this one symmetric key, so booting on a
+        // blank or short secret must be impossible. The prod-only check that the secret
+        // is not the committed dev default lives in StartupSecretsValidator.
+        String secret = properties.getJwt().getSecret();
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalStateException(
+                    "JWT secret is not configured. Set the JWT_SECRET environment variable to a random value "
+                            + "of at least " + MIN_SECRET_BYTES + " characters.");
+        }
+        int bytes = secret.getBytes(StandardCharsets.UTF_8).length;
+        if (bytes < MIN_SECRET_BYTES) {
+            throw new IllegalStateException(
+                    "JWT secret is too short (" + bytes + " bytes). HS256 requires at least "
+                            + MIN_SECRET_BYTES + " bytes; use a longer JWT_SECRET.");
+        }
+        this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.accessTtl = properties.getJwt().getAccessTtl();
     }
 

@@ -17,4 +17,7 @@ public interface AdminFacade {
 
     /** Grant (positive) or deduct (negative) credits for an org, with an audited reason. */
     void adjustCredits(UUID organizationId, int amount, String reason, UUID actorUserId);
+
+    /** Platform-wide geographic activity (discovered businesses + approximate user locations) for the globe. */
+    AdminGeoView geoActivity();
 }

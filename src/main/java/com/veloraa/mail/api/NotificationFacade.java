@@ -1,0 +1,29 @@
+package com.veloraa.mail.api;
+
+/**
+ * Platform transactional emails, sent from the company address. Other modules call
+ * these at lifecycle points (signup, verification, password reset, credit grant,
+ * payment). All methods are best-effort and never throw — a mail failure must not
+ * break the flow that triggered it.
+ */
+public interface NotificationFacade {
+
+    /** Sent once, when a user's account becomes active (mentions starter credits). */
+    void sendWelcome(String toEmail, String toName);
+
+    /** "Confirm your email" — link carries the raw verification token. */
+    void sendEmailVerification(String toEmail, String toName, String rawToken);
+
+    /** "Reset your password" — link carries the raw reset token. */
+    void sendPasswordReset(String toEmail, String toName, String rawToken);
+
+    /** "You've received N credits" (e.g. an admin/operator top-up). */
+    void sendCreditsGranted(String toEmail, String toName, int amount, String reason);
+
+    /** Payment receipt after a successful purchase. */
+    void sendPaymentReceipt(String toEmail, String toName, Receipt receipt);
+
+    /** Receipt line items resolved by the billing module. */
+    record Receipt(String packCode, int credits, long amountMinor, String currency, String paymentId) {
+    }
+}

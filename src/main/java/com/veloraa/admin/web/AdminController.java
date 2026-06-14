@@ -1,6 +1,7 @@
 package com.veloraa.admin.web;
 
 import com.veloraa.admin.api.AdminFacade;
+import com.veloraa.admin.api.AdminGeoView;
 import com.veloraa.admin.api.AdminOrgDetailView;
 import com.veloraa.admin.api.AdminOrgRow;
 import com.veloraa.admin.api.PlatformStatsView;
@@ -39,6 +40,12 @@ class AdminController {
     List<AdminOrgRow> orgs(@AuthenticationPrincipal AuthPrincipal principal) {
         requireAdmin(principal);
         return admin.listOrgs();
+    }
+
+    @GetMapping("/geo")
+    AdminGeoView geo(@AuthenticationPrincipal AuthPrincipal principal) {
+        requireAdmin(principal);
+        return admin.geoActivity();
     }
 
     @GetMapping("/orgs/{orgId}")

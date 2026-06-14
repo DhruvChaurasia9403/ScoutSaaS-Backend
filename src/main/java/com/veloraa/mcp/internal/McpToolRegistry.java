@@ -13,6 +13,7 @@ import com.veloraa.discovery.api.DiscoveryRequest;
 import com.veloraa.discovery.api.DiscoverySummary;
 import com.veloraa.discovery.api.LeadStage;
 import com.veloraa.discovery.api.LeadView;
+import com.veloraa.discovery.api.Niche;
 import com.veloraa.intelligence.api.AnalysisView;
 import com.veloraa.intelligence.api.IntelligenceFacade;
 import com.veloraa.shared.error.AppException;
@@ -78,7 +79,8 @@ public class McpToolRegistry {
                         "write",
                         objectSchema(Map.of(
                                 "city", stringProp("City to search, e.g. \"Pune\"."),
-                                "category", stringProp("Optional business category filter.")), List.of("city")),
+                                "niches", stringProp("Comma-separated niches, e.g. \"RESTAURANT,CAFE\". "
+                                        + "Omit to search all niches.")), List.of("city")),
                         this::discoverLeads),
 
                 new McpTool("analyze_lead",
@@ -130,9 +132,12 @@ public class McpToolRegistry {
 
     private String discoverLeads(PatPrincipal principal, JsonNode args) {
         String city = requireText(args, "city");
-        String category = optText(args, "category");
+        String nichesArg = optText(args, "niches");
+        List<String> niches = (nichesArg == null || nichesArg.isBlank())
+                ? Niche.catalog().stream().map(Niche::key).toList()
+                : List.of(nichesArg.split("\\s*,\\s*"));
         DiscoverySummary s = discovery.discover(principal.organizationId(),
-                new DiscoveryRequest(null, null, city, category));
+                new DiscoveryRequest(null, null, city, niches));
         return "Discovered in %s: %d found, %d new to the platform, %d added to your workspace."
                 .formatted(city, s.found(), s.newGlobalLeads(), s.addedToOrg());
     }

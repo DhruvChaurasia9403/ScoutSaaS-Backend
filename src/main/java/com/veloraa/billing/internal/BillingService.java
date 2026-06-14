@@ -6,9 +6,12 @@ import com.veloraa.billing.api.BillingFacade;
 import com.veloraa.billing.api.CreditPackView;
 import com.veloraa.billing.api.OrderView;
 import com.veloraa.billing.api.PaymentResultView;
+import com.veloraa.auth.api.UserDirectoryFacade;
 import com.veloraa.credit.api.CreditFacade;
 import com.veloraa.credit.api.CreditSource;
+import com.veloraa.mail.api.NotificationFacade;
 import com.veloraa.shared.error.AppException;
+import com.veloraa.shared.tx.AfterCommit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -38,15 +41,20 @@ class BillingService implements BillingFacade {
     private final CreditFacade credit;
     private final BillingProperties properties;
     private final ObjectMapper objectMapper;
+    private final UserDirectoryFacade users;
+    private final NotificationFacade notifications;
 
     BillingService(CreditPackRepository packs, PaymentRepository payments, RazorpayClient razorpay,
-                   CreditFacade credit, BillingProperties properties, ObjectMapper objectMapper) {
+                   CreditFacade credit, BillingProperties properties, ObjectMapper objectMapper,
+                   UserDirectoryFacade users, NotificationFacade notifications) {
         this.packs = packs;
         this.payments = payments;
         this.razorpay = razorpay;
         this.credit = credit;
         this.properties = properties;
         this.objectMapper = objectMapper;
+        this.users = users;
+        this.notifications = notifications;
     }
 
     @Override
@@ -138,6 +146,14 @@ class BillingService implements BillingFacade {
         payment.markPaid(paymentId, Instant.now());
         log.info("Granted {} credits to org {} for order {}.",
                 payment.getCredits(), payment.getOrganizationId(), orderId);
+
+        // Email the buyer a receipt after the grant commits (best-effort).
+        UUID buyerId = payment.getUserId();
+        NotificationFacade.Receipt receipt = new NotificationFacade.Receipt(
+                payment.getPackCode(), payment.getCredits(), payment.getAmountMinor(),
+                payment.getCurrency(), payment.getProviderPaymentId());
+        AfterCommit.run(() -> users.findContact(buyerId).ifPresent(buyer ->
+                notifications.sendPaymentReceipt(buyer.email(), buyer.name(), receipt)));
         return payment;
     }
 }

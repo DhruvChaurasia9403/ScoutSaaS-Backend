@@ -5,9 +5,12 @@ import com.veloraa.admin.api.AdminMemberView;
 import com.veloraa.admin.api.AdminOrgDetailView;
 import com.veloraa.admin.api.AdminOrgRow;
 import com.veloraa.admin.api.PlatformStatsView;
+import com.veloraa.admin.api.AdminGeoView;
 import com.veloraa.analytics.api.AnalyticsFacade;
 import com.veloraa.auth.api.UserDirectoryFacade;
 import com.veloraa.credit.api.CreditFacade;
+import com.veloraa.discovery.api.DiscoveryFacade;
+import com.veloraa.mail.api.NotificationFacade;
 import com.veloraa.org.api.OrgAdminView;
 import com.veloraa.org.api.OrgFacade;
 import com.veloraa.org.api.OrgMemberView;
@@ -28,12 +31,17 @@ class AdminService implements AdminFacade {
     private final UserDirectoryFacade users;
     private final CreditFacade credit;
     private final AnalyticsFacade analytics;
+    private final NotificationFacade notifications;
+    private final DiscoveryFacade discovery;
 
-    AdminService(OrgFacade orgs, UserDirectoryFacade users, CreditFacade credit, AnalyticsFacade analytics) {
+    AdminService(OrgFacade orgs, UserDirectoryFacade users, CreditFacade credit, AnalyticsFacade analytics,
+                 NotificationFacade notifications, DiscoveryFacade discovery) {
         this.orgs = orgs;
         this.users = users;
         this.credit = credit;
         this.analytics = analytics;
+        this.notifications = notifications;
+        this.discovery = discovery;
     }
 
     @Override
@@ -73,7 +81,22 @@ class AdminService implements AdminFacade {
     }
 
     @Override
+    public AdminGeoView geoActivity() {
+        return new AdminGeoView(discovery.leadGeoDistribution(300), users.userGeoDistribution(300));
+    }
+
+    @Override
     public void adjustCredits(UUID organizationId, int amount, String reason, UUID actorUserId) {
         credit.adminAdjust(organizationId, amount, reason, actorUserId);
+        // Notify the org owner when credits are ADDED (e.g. an operator top-up / gifting a friend).
+        if (amount > 0) {
+            orgs.membersOf(organizationId).stream()
+                    .filter(member -> member.role() == OrgRole.OWNER)
+                    .findFirst()
+                    .map(OrgMemberView::userId)
+                    .flatMap(users::findContact)
+                    .ifPresent(owner -> notifications.sendCreditsGranted(
+                            owner.email(), owner.name(), amount, reason));
+        }
     }
 }

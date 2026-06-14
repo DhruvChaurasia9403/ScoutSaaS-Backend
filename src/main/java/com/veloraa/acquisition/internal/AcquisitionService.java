@@ -2,12 +2,14 @@ package com.veloraa.acquisition.internal;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.veloraa.acquisition.api.AcquisitionFacade;
+import com.veloraa.acquisition.api.InboxThreadView;
 import com.veloraa.acquisition.api.OutreachChannel;
 import com.veloraa.acquisition.api.OutreachStats;
 import com.veloraa.acquisition.api.OutreachStatus;
 import com.veloraa.acquisition.api.OutreachView;
 import com.veloraa.ai.api.GeminiClient;
 import com.veloraa.aicost.api.AiUsageFacade;
+import com.veloraa.auth.api.UserDirectoryFacade;
 import com.veloraa.inbox.api.ContactPolicyFacade;
 import com.veloraa.inbox.api.GmailFacade;
 import com.veloraa.inbox.api.SuppressionFacade;
@@ -22,8 +24,14 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -47,11 +55,12 @@ class AcquisitionService implements AcquisitionFacade {
     private final ContactPolicyFacade contactPolicy;
     private final ObjectMapper objectMapper;
     private final OutreachMessageRepository messages;
+    private final UserDirectoryFacade userDirectory;
 
     AcquisitionService(DiscoveryFacade discovery, IntelligenceFacade intelligence, CreditFacade credit,
                        GeminiClient gemini, AiUsageFacade aiUsage, GmailFacade gmail, SuppressionFacade suppression,
                        ContactPolicyFacade contactPolicy, ObjectMapper objectMapper,
-                       OutreachMessageRepository messages) {
+                       OutreachMessageRepository messages, UserDirectoryFacade userDirectory) {
         this.discovery = discovery;
         this.intelligence = intelligence;
         this.credit = credit;
@@ -62,6 +71,7 @@ class AcquisitionService implements AcquisitionFacade {
         this.contactPolicy = contactPolicy;
         this.objectMapper = objectMapper;
         this.messages = messages;
+        this.userDirectory = userDirectory;
     }
 
     @Override
@@ -72,9 +82,13 @@ class AcquisitionService implements AcquisitionFacade {
                 .orElseThrow(() -> AppException.validation("Analyze the lead before generating outreach."));
         aiUsage.enforceDailyLimit(organizationId);
 
+        // The signed-in user's display name — used as the outreach sign-off.
+        String senderName = userDirectory.findContact(actorUserId)
+                .map(UserDirectoryFacade.UserContact::name).orElse(null);
+
         UUID holdId = credit.hold(organizationId, OUTREACH_COST, "GENERATE_OUTREACH", orgLeadId, null);
         try {
-            OutreachJson draft = generateDraft(channel, lead, analysis);
+            OutreachJson draft = generateDraft(channel, lead, analysis, senderName);
             if (draft.body() == null || draft.body().isBlank()) {
                 throw AppException.upstream("Outreach generation returned an empty message.");
             }
@@ -100,6 +114,31 @@ class AcquisitionService implements AcquisitionFacade {
                 .orElseThrow(() -> AppException.notFound("Lead not found: " + orgLeadId));
         return messages.findByOrgLeadIdOrderByCreatedAtDesc(orgLeadId).stream()
                 .map(AcquisitionService::toView).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<InboxThreadView> listInbox(UUID organizationId) {
+        List<OutreachMessage> all = messages.findByOrganizationIdOrderByUpdatedAtDesc(organizationId);
+        if (all.isEmpty()) {
+            return List.of();
+        }
+        // Group by lead, preserving most-recent-activity order from the query.
+        LinkedHashMap<UUID, List<OutreachMessage>> byLead = new LinkedHashMap<>();
+        for (OutreachMessage message : all) {
+            byLead.computeIfAbsent(message.getOrgLeadId(), k -> new ArrayList<>()).add(message);
+        }
+        Map<UUID, LeadView> leadsByOrgLeadId = discovery.listLeadsByIds(organizationId, byLead.keySet()).stream()
+                .collect(Collectors.toMap(LeadView::orgLeadId, Function.identity()));
+
+        List<InboxThreadView> threads = new ArrayList<>();
+        for (Map.Entry<UUID, List<OutreachMessage>> entry : byLead.entrySet()) {
+            LeadView lead = leadsByOrgLeadId.get(entry.getKey());
+            if (lead != null) {
+                threads.add(toThread(lead, entry.getValue()));
+            }
+        }
+        return threads;
     }
 
     @Override
@@ -154,8 +193,9 @@ class AcquisitionService implements AcquisitionFacade {
         return toView(message);
     }
 
-    private OutreachJson generateDraft(OutreachChannel channel, LeadView lead, AnalysisView analysis) {
-        String prompt = buildPrompt(channel, lead, analysis);
+    private OutreachJson generateDraft(OutreachChannel channel, LeadView lead, AnalysisView analysis,
+                                       String senderName) {
+        String prompt = buildPrompt(channel, lead, analysis, senderName);
         try {
             return parse(gemini.generateJson(prompt));
         } catch (AppException e) {
@@ -177,15 +217,19 @@ class AcquisitionService implements AcquisitionFacade {
         return parsed;
     }
 
-    private static String buildPrompt(OutreachChannel channel, LeadView lead, AnalysisView analysis) {
+    private static String buildPrompt(OutreachChannel channel, LeadView lead, AnalysisView analysis,
+                                      String senderName) {
         String gaps = analysis.gaps() == null ? "" : analysis.gaps().stream()
                 .limit(3).map(g -> "- " + g.text()).collect(Collectors.joining("\n"));
+        String signOff = (senderName == null || senderName.isBlank())
+                ? "Close with a simple, professional sign-off."
+                : "Sign off as \"" + senderName + "\" on the final signature line (use this exact name).";
         return """
                 You are an experienced software engineer who personally reviewed this business's web
                 presence. Write a %s outreach message to them. Reference 2-3 CONCRETE findings from the
                 audit below. Explain what is missing, why it costs them business, and what you would build.
                 Rules: plain, professional tone; no marketing superlatives; do NOT open with "I hope this
-                finds you well"; no exclamation marks. %s End with exactly one low-friction question.
+                finds you well"; no exclamation marks. %s End with exactly one low-friction question. %s
 
                 BUSINESS: %s | %s | %s
                 AUDIT SUMMARY: %s
@@ -196,7 +240,7 @@ class AcquisitionService implements AcquisitionFacade {
                 Return ONLY a JSON object: {"subject": "<subject line, or empty string for non-email>", "body": "<the message>"}
                 """
                 .formatted(
-                        channel.name().toLowerCase(), lengthRule(channel),
+                        channel.name().toLowerCase(), lengthRule(channel), signOff,
                         nullToUnknown(lead.name()), nullToUnknown(lead.category()), nullToUnknown(lead.city()),
                         analysis.summary() == null ? "(none)" : analysis.summary(),
                         analysis.healthScore(),
@@ -209,6 +253,47 @@ class AcquisitionService implements AcquisitionFacade {
             case LINKEDIN -> "Keep it under 70 words. Leave the subject empty.";
             case WHATSAPP -> "Keep it under 50 words and conversational. Leave the subject empty.";
         };
+    }
+
+    private static InboxThreadView toThread(LeadView lead, List<OutreachMessage> msgs) {
+        List<OutreachView> views = msgs.stream().map(AcquisitionService::toView).toList();
+        return new InboxThreadView(
+                lead.orgLeadId(),
+                lead.leadId(),
+                lead.name(),
+                lead.category(),
+                lead.city(),
+                lead.email(),
+                lead.phone(),
+                lead.website(),
+                lead.stage(),
+                threadStatus(msgs),
+                msgs.size(),
+                latest(msgs, OutreachMessage::getUpdatedAt),
+                latest(msgs, OutreachMessage::getSentAt),
+                latest(msgs, OutreachMessage::getRepliedAt),
+                views);
+    }
+
+    /** The most-advanced status across a thread's messages: REPLIED > SENT > FAILED > DRAFT. */
+    private static OutreachStatus threadStatus(List<OutreachMessage> msgs) {
+        boolean replied = false, sent = false, failed = false;
+        for (OutreachMessage message : msgs) {
+            switch (message.getStatus()) {
+                case REPLIED -> replied = true;
+                case SENT -> sent = true;
+                case FAILED -> failed = true;
+                case DRAFT -> { /* lowest priority */ }
+            }
+        }
+        if (replied) return OutreachStatus.REPLIED;
+        if (sent) return OutreachStatus.SENT;
+        if (failed) return OutreachStatus.FAILED;
+        return OutreachStatus.DRAFT;
+    }
+
+    private static Instant latest(List<OutreachMessage> msgs, Function<OutreachMessage, Instant> field) {
+        return msgs.stream().map(field).filter(java.util.Objects::nonNull).max(Comparator.naturalOrder()).orElse(null);
     }
 
     private static OutreachView toView(OutreachMessage message) {

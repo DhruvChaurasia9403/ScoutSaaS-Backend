@@ -75,6 +75,28 @@ veloraa:
     # Dev-only passphrase; override with TOKEN_ENCRYPTION_KEY in prod. Used to
     # encrypt per-user Gmail OAuth tokens at rest (AES-256-GCM).
     token-key: ${TOKEN_ENCRYPTION_KEY:dev-only-token-encryption-passphrase-change-me}
+  mail:
+    # PLATFORM transactional email (welcome / verify / reset / credits / receipts),
+    # sent from the company address. Separate from per-user Gmail outreach (inbox).
+    # Provider: Resend (https://resend.com). If api-key is blank the mailer LOGS
+    # instead of sending, so dev/test need no key. NOTE: the from-email must be on a
+    # domain you've verified with Resend (sandbox sender: onboarding@resend.dev) —
+    # Resend cannot send as an @gmail.com address.
+    api-key: ${MAIL_API_KEY:}
+    from-email: ${MAIL_FROM_EMAIL:onboarding@resend.dev}
+    from-name: ${MAIL_FROM_NAME:ScoutSaaS}
+    base-url: ${MAIL_BASE_URL:https://api.resend.com}
+    # Public SPA base URL — used to build verification / password-reset links.
+    app-base-url: ${APP_BASE_URL:http://localhost:5173}
+  geoip:
+    # Approximate, city-level user location for the admin activity globe. OFF by default —
+    # tracking people's locations is a privacy/consent decision (DPDP/GDPR). When enabled,
+    # the sign-in IP is resolved to a coarse place (city + rounded coords); the raw IP is
+    # never stored. url-template's {ip} is substituted; default is ipapi.co's keyless HTTPS
+    # endpoint (use a keyed provider you have terms with for production/commercial volume).
+    enabled: ${GEOIP_ENABLED:false}
+    url-template: ${GEOIP_URL_TEMPLATE:https://ipapi.co/{ip}/json/}
+    refresh-after: ${GEOIP_REFRESH_AFTER:P7D}
   inbox:
     gmail:
       # Reuses the same Google OAuth client as login, with the Gmail send scope
@@ -85,6 +107,19 @@ veloraa:
       success-redirect: ${GMAIL_SUCCESS_REDIRECT:http://localhost:5173/?gmail=connected}
       send-daily-limit: ${GMAIL_SEND_DAILY_LIMIT:50}
       opt-out-footer: ${OUTREACH_OPT_OUT_FOOTER:Not relevant? Reply "unsubscribe" and I won't email again.}
+  discovery:
+    # Credits held per search run (refunded automatically if the run adds no new
+    # leads). A run returns up to results-per-run distributed, contactable leads.
+    search-cost: ${DISCOVERY_SEARCH_COST:2}
+    # Hard cap on new leads attached to an org per run (the roster paginates these).
+    results-per-run: ${DISCOVERY_RESULTS_PER_RUN:20}
+    # Anti-spam ceiling: a given business is handed to at most this many orgs ever,
+    # so the shared pool is spread out and no business is flooded with outreach.
+    max-orgs-per-lead: ${DISCOVERY_MAX_ORGS_PER_LEAD:3}
+    # If a run for the same city+niches returns no NEW leads, that org's repeat of the
+    # exact same query is short-circuited (no upstream call, no charge) until this
+    # elapses — stops an exhausted query from being looped to hammer the free source.
+    empty-cooldown: ${DISCOVERY_EMPTY_COOLDOWN:PT10M}
   aicost:
     daily-limit: ${AI_DAILY_LIMIT:200}
   ratelimit:

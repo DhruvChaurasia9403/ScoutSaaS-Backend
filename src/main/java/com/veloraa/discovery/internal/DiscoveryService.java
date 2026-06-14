@@ -1,47 +1,164 @@
 package com.veloraa.discovery.internal;
 
+import com.veloraa.credit.api.CreditFacade;
+import com.veloraa.discovery.api.DiscoveryConfigView;
 import com.veloraa.discovery.api.DiscoveryFacade;
 import com.veloraa.discovery.api.DiscoveryRequest;
 import com.veloraa.discovery.api.DiscoverySummary;
+import com.veloraa.discovery.api.LeadPage;
 import com.veloraa.discovery.api.LeadStage;
 import com.veloraa.discovery.api.LeadStats;
 import com.veloraa.discovery.api.LeadView;
+import com.veloraa.discovery.api.Niche;
 import com.veloraa.shared.error.AppException;
+import com.veloraa.shared.geo.GeoBucket;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.time.Instant;
 
 @Service
 class DiscoveryService implements DiscoveryFacade {
+
+    /** Reference type recorded on the credit ledger for a search hold. */
+    private static final String SEARCH_REFERENCE = "DISCOVERY_SEARCH";
+    private static final int MAX_PAGE_SIZE = 100;
+    private static final int MAX_TRACKED_EMPTY_RUNS = 50_000;
+
+    /**
+     * Per-(org, city, niches) epoch-second of the last run that returned 0 NEW leads.
+     * A repeat of an exhausted query within {@code emptyCooldown} is short-circuited so
+     * it can't loop the slow external source for free. In-memory, per-instance, bounded
+     * (mirrors RateLimitFilter — move to a shared store when we run multiple instances).
+     */
+    private final ConcurrentHashMap<String, Long> emptyRuns = new ConcurrentHashMap<>();
 
     private final LeadSourceAdapter source;
     private final LeadIngestionService ingestion;
     private final LeadRepository leads;
     private final OrgLeadRepository orgLeads;
+    private final CreditFacade credit;
+    private final DiscoveryProperties properties;
 
     DiscoveryService(LeadSourceAdapter source, LeadIngestionService ingestion,
-                     LeadRepository leads, OrgLeadRepository orgLeads) {
+                     LeadRepository leads, OrgLeadRepository orgLeads,
+                     CreditFacade credit, DiscoveryProperties properties) {
         this.source = source;
         this.ingestion = ingestion;
         this.leads = leads;
         this.orgLeads = orgLeads;
+        this.credit = credit;
+        this.properties = properties;
     }
 
     @Override
     public DiscoverySummary discover(UUID organizationId, DiscoveryRequest request) {
-        // The source call is a slow external request, so it runs OUTSIDE any transaction;
-        // persistence happens in LeadIngestionService's own transaction.
-        List<DiscoveredBusiness> found = source.search(request);
-        LeadIngestionService.IngestionResult result = ingestion.ingest(organizationId, source.sourceName(), found);
-        return new DiscoverySummary(result.found(), result.newGlobalLeads(), result.addedToOrg());
+        String runKey = runKey(organizationId, request);
+        long cooldownSeconds = properties.getEmptyCooldown() == null ? 0 : properties.getEmptyCooldown().toSeconds();
+        if (cooldownSeconds > 0 && withinEmptyCooldown(runKey, cooldownSeconds)) {
+            // This org searched this exact city+niches recently and it yielded nothing
+            // new. Don't re-hit the slow external source (or hold credits) — there's
+            // nothing to find yet; the roster is unchanged.
+            return new DiscoverySummary(0, 0, 0);
+        }
+
+        int cost = properties.getSearchCost();
+        if (cost <= 0) {
+            // Search charging disabled by config: run without a hold.
+            List<DiscoveredBusiness> found = source.search(request);
+            LeadIngestionService.IngestionResult result = ingestion.ingest(
+                    organizationId, source.sourceName(), found,
+                    properties.getMaxOrgsPerLead(), properties.getResultsPerRun());
+            recordRunOutcome(runKey, result.addedToOrg());
+            return new DiscoverySummary(result.found(), result.newGlobalLeads(), result.addedToOrg());
+        }
+        // Reserve the search fee up front (this also enforces "can they afford it"
+        // BEFORE we make the slow upstream call, so empty wallets can't spam it).
+        UUID holdId = credit.hold(organizationId, cost, SEARCH_REFERENCE, null, null);
+        try {
+            // The source call is a slow external request, so it runs OUTSIDE any transaction;
+            // persistence happens in LeadIngestionService's own transaction.
+            List<DiscoveredBusiness> found = source.search(request);
+            LeadIngestionService.IngestionResult result = ingestion.ingest(
+                    organizationId, source.sourceName(), found,
+                    properties.getMaxOrgsPerLead(), properties.getResultsPerRun());
+
+            // Only charge for a run that actually delivered new leads; otherwise refund.
+            if (result.addedToOrg() > 0) {
+                credit.capture(holdId);
+            } else {
+                credit.release(holdId);
+            }
+            recordRunOutcome(runKey, result.addedToOrg());
+            return new DiscoverySummary(result.found(), result.newGlobalLeads(), result.addedToOrg());
+        } catch (RuntimeException failure) {
+            credit.release(holdId); // never charge for a failed search
+            throw failure;
+        }
+    }
+
+    /** True if this (org, query) had an empty run within the cooldown; clears stale markers. */
+    private boolean withinEmptyCooldown(String runKey, long cooldownSeconds) {
+        Long lastEmpty = emptyRuns.get(runKey);
+        if (lastEmpty == null) {
+            return false;
+        }
+        if (Instant.now().getEpochSecond() - lastEmpty >= cooldownSeconds) {
+            emptyRuns.remove(runKey);
+            return false;
+        }
+        return true;
+    }
+
+    /** A productive run clears any cooldown (so the next page is immediate); an empty run arms it. */
+    private void recordRunOutcome(String runKey, int addedToOrg) {
+        if (addedToOrg > 0) {
+            emptyRuns.remove(runKey);
+            return;
+        }
+        if (emptyRuns.size() > MAX_TRACKED_EMPTY_RUNS) {
+            emptyRuns.clear(); // crude memory bound until there's a shared store
+        }
+        emptyRuns.put(runKey, Instant.now().getEpochSecond());
+    }
+
+    /** Stable key for a run: org + normalized geography + sorted, de-duped niche keys. */
+    private static String runKey(UUID organizationId, DiscoveryRequest request) {
+        String geo = (nullToEmpty(request.country()) + "|" + nullToEmpty(request.state())
+                + "|" + nullToEmpty(request.city())).toLowerCase(Locale.ROOT);
+        String niches = request.niches() == null ? "" : request.niches().stream()
+                .filter(Objects::nonNull)
+                .map(value -> value.toLowerCase(Locale.ROOT))
+                .sorted()
+                .distinct()
+                .collect(Collectors.joining(","));
+        return organizationId + "::" + geo + "::" + niches;
+    }
+
+    private static String nullToEmpty(String value) {
+        return value == null ? "" : value;
+    }
+
+    @Override
+    public DiscoveryConfigView config() {
+        return new DiscoveryConfigView(properties.getSearchCost(), properties.getResultsPerRun(),
+                properties.getMaxOrgsPerLead());
     }
 
     @Override
@@ -50,15 +167,37 @@ class DiscoveryService implements DiscoveryFacade {
         List<OrgLead> orgLeadList = stageFilter == null
                 ? orgLeads.findByOrganizationIdOrderByCreatedAtDesc(organizationId)
                 : orgLeads.findByOrganizationIdAndStageOrderByCreatedAtDesc(organizationId, stageFilter);
-        if (orgLeadList.isEmpty()) {
+        return toViews(orgLeadList);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public LeadPage listLeads(UUID organizationId, LeadStage stageFilter, String nicheKey, int page, int size) {
+        int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        int safePage = Math.max(page, 0);
+        PageRequest pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt"));
+
+        Niche niche = (nicheKey == null || nicheKey.isBlank()) ? null : Niche.fromKey(nicheKey);
+        Page<OrgLead> orgLeadPage;
+        if (niche != null) {
+            // A niche maps to several OSM category values (e.g. BAR_PUB -> bar, pub).
+            Set<String> values = Niche.acceptedValues(EnumSet.of(niche)).stream()
+                    .map(v -> v.toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
+            orgLeadPage = orgLeads.findPageByCategories(organizationId, stageFilter, values, pageable);
+        } else {
+            orgLeadPage = orgLeads.findPage(organizationId, stageFilter, pageable);
+        }
+        List<LeadView> items = toViews(orgLeadPage.getContent());
+        return LeadPage.of(items, safePage, safeSize, orgLeadPage.getTotalElements());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<LeadView> listLeadsByIds(UUID organizationId, Collection<UUID> orgLeadIds) {
+        if (orgLeadIds == null || orgLeadIds.isEmpty()) {
             return List.of();
         }
-        Map<UUID, Lead> leadsById = leads.findByIdIn(orgLeadList.stream().map(OrgLead::getLeadId).toList())
-                .stream().collect(Collectors.toMap(Lead::getId, Function.identity()));
-        return orgLeadList.stream()
-                .map(orgLead -> toView(orgLead, leadsById.get(orgLead.getLeadId())))
-                .filter(Objects::nonNull)
-                .toList();
+        return toViews(orgLeads.findByOrganizationIdAndIdIn(organizationId, orgLeadIds));
     }
 
     @Override
@@ -78,6 +217,22 @@ class DiscoveryService implements DiscoveryFacade {
 
     @Override
     @Transactional(readOnly = true)
+    public List<GeoBucket> leadGeoDistribution(int limit) {
+        int safeLimit = Math.max(1, Math.min(limit, 1000));
+        return leads.aggregateLeadGeo(safeLimit).stream().map(DiscoveryService::toGeoBucket).toList();
+    }
+
+    /** Map a [lat, lng, label, count] aggregate row to a GeoBucket. */
+    static GeoBucket toGeoBucket(Object[] row) {
+        return new GeoBucket(
+                ((Number) row[0]).doubleValue(),
+                ((Number) row[1]).doubleValue(),
+                row[2] == null ? null : row[2].toString(),
+                ((Number) row[3]).longValue());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public LeadStats leadStats(UUID organizationId) {
         Map<LeadStage, Long> byStage = new EnumMap<>(LeadStage.class);
         long total = 0;
@@ -86,6 +241,19 @@ class DiscoveryService implements DiscoveryFacade {
             total += row.getCount();
         }
         return new LeadStats(total, byStage);
+    }
+
+    /** Resolve a batch of org-leads to views, preserving order and skipping any whose global lead vanished. */
+    private List<LeadView> toViews(List<OrgLead> orgLeadList) {
+        if (orgLeadList.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, Lead> leadsById = leads.findByIdIn(orgLeadList.stream().map(OrgLead::getLeadId).toList())
+                .stream().collect(Collectors.toMap(Lead::getId, Function.identity()));
+        return orgLeadList.stream()
+                .map(orgLead -> toView(orgLead, leadsById.get(orgLead.getLeadId())))
+                .filter(Objects::nonNull)
+                .toList();
     }
 
     private static LeadView toView(OrgLead orgLead, Lead lead) {
