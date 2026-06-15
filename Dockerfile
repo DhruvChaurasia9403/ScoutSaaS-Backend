@@ -12,4 +12,8 @@ WORKDIR /app
 COPY --from=build /app/target/lead-engine-0.0.1-SNAPSHOT.jar app.jar
 # Hosts (Render/Railway/Fly/Koyeb) inject $PORT; default to 8081 locally.
 ENV SPRING_PROFILES_ACTIVE=prod
-ENTRYPOINT ["sh", "-c", "java -XX:MaxRAMPercentage=75 -Dserver.port=${PORT:-8081} -jar app.jar"]
+# JVM tuned for a small, CPU/RAM-constrained instance (e.g. Render free, 512 MB):
+#   TieredStopAtLevel=1 -> far less JIT work at boot, so Tomcat binds the port sooner
+#     (beats the platform's port-scan timeout); SerialGC -> lower native-memory overhead
+#     than G1 on a tiny heap, reducing OOM risk during startup.
+ENTRYPOINT ["sh", "-c", "java -XX:MaxRAMPercentage=75 -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Dserver.port=${PORT:-8081} -jar app.jar"]
