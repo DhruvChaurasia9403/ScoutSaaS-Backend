@@ -1,6 +1,7 @@
 package com.veloraa.mail.internal;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -35,6 +36,18 @@ class ResendMailer implements PlatformMailer {
         this.objectMapper = objectMapper;
     }
 
+    /** Surface the most common misconfiguration at boot instead of letting it fail silently per-email. */
+    @PostConstruct
+    void warnIfMisconfigured() {
+        boolean hasKey = properties.getApiKey() != null && !properties.getApiKey().isBlank();
+        String from = properties.getFromEmail() == null ? "" : properties.getFromEmail();
+        if (hasKey && from.endsWith("@resend.dev")) {
+            log.warn("Platform mail uses the Resend sandbox sender ({}). Resend will ONLY deliver to your own "
+                    + "Resend account email — verification/welcome/reset emails to other users are REJECTED. "
+                    + "Verify a domain at resend.com/domains and set MAIL_FROM_EMAIL to an address on it.", from);
+        }
+    }
+
     @Override
     public boolean send(String toEmail, String toName, String subject, String html) {
         if (toEmail == null || toEmail.isBlank()) {
@@ -61,7 +74,13 @@ class ResendMailer implements PlatformMailer {
             if (response.statusCode() >= 200 && response.statusCode() < 300) {
                 return true;
             }
-            log.warn("Resend rejected email to {} (status {}): {}", toEmail, response.statusCode(), response.body());
+            if (response.statusCode() == 403) {
+                log.error("Resend REJECTED email to {} (403). Your sending domain isn't verified, so Resend only "
+                        + "allows your own account email. Verify a domain at resend.com/domains and set "
+                        + "MAIL_FROM_EMAIL to an address on it. Provider said: {}", toEmail, response.body());
+            } else {
+                log.warn("Resend rejected email to {} (status {}): {}", toEmail, response.statusCode(), response.body());
+            }
             return false;
         } catch (Exception e) {
             log.warn("Failed to send platform email to {}: {}", toEmail, e.toString());
