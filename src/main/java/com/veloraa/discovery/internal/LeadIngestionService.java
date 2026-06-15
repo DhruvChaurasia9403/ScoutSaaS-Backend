@@ -116,17 +116,28 @@ class LeadIngestionService {
     }
 
     private static Lead toLead(DiscoveredBusiness business, String sourceName, String hash) {
-        Lead lead = new Lead(business.name(), hash);
+        // Clip to the leads table's column widths. OSM tags are free text (e.g. a phone
+        // field holding several semicolon-separated numbers) and will otherwise overflow
+        // and fail the insert. address/website are TEXT, so they need no clipping.
+        Lead lead = new Lead(clip(business.name(), 300), hash);
         lead.setSourceRef(null);
-        lead.setCategory(business.category());
-        lead.setLocation(business.country(), business.state(), business.city(),
+        lead.setCategory(clip(business.category(), 60));
+        lead.setLocation(clip(business.country(), 80), clip(business.state(), 120), clip(business.city(), 120),
                 business.address(), business.lat(), business.lng());
-        lead.setContact(business.phone(), business.email(), business.website());
+        lead.setContact(clip(business.phone(), 120), clip(business.email(), 320), business.website());
         lead.setSocials(new HashMap<>(business.socials()));
         Map<String, Object> detection = new HashMap<>();
         detection.put("hasWebsite", business.hasWebsite());
         lead.setDetection(detection);
         return lead;
+    }
+
+    /** Bound a free-text value to a column width (null-safe), trimming whitespace at the cut. */
+    private static String clip(String value, int max) {
+        if (value == null) {
+            return null;
+        }
+        return value.length() <= max ? value : value.substring(0, max).trim();
     }
 
     private static String dedupeHash(DiscoveredBusiness business) {
