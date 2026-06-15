@@ -9,6 +9,7 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.util.List;
 import java.util.Map;
@@ -61,10 +62,30 @@ class GeminiClientImpl implements GeminiClient {
                     .body(body)
                     .retrieve()
                     .body(String.class);
+        } catch (RestClientResponseException e) {
+            throw mapHttpError(e.getStatusCode().value());
         } catch (RestClientException e) {
-            throw AppException.upstream("Gemini request failed: " + e.getMessage());
+            throw AppException.upstream("Could not reach the AI service. Please try again shortly.");
         }
 
+        return extractText(raw);
+    }
+
+    /** Turn a Gemini HTTP error into a clean, user-facing message (no raw JSON dumps). */
+    private AppException mapHttpError(int status) {
+        return switch (status) {
+            case 429 -> AppException.upstream(
+                    "AI analysis is rate-limited right now (Gemini quota reached). Please wait a minute and try again. "
+                    + "If it keeps happening, the API key's free-tier quota is exhausted — use a key with billing enabled.");
+            case 401, 403 -> AppException.upstream(
+                    "The AI service rejected the request — the Gemini API key is invalid or has no access to model " + model() + ".");
+            case 400 -> AppException.upstream(
+                    "Gemini rejected the request (model " + model() + "). That model may be unavailable for this API key.");
+            default -> AppException.upstream("AI service error (HTTP " + status + "). Please try again shortly.");
+        };
+    }
+
+    private String extractText(String raw) {
         try {
             JsonNode text = objectMapper.readTree(raw)
                     .path("candidates").path(0).path("content").path("parts").path(0).path("text");
