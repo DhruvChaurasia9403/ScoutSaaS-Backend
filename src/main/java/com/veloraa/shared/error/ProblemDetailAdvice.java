@@ -3,6 +3,7 @@ package com.veloraa.shared.error;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -23,6 +24,14 @@ public class ProblemDetailAdvice {
 
     private static final Logger log = LoggerFactory.getLogger(ProblemDetailAdvice.class);
     private static final String TYPE_BASE = "https://docs.veloraa.dev/errors/";
+
+    /** When true, the real cause of an unexpected 500 is returned in the response (debugging aid).
+     *  Set EXPOSE_ERROR_DETAIL=false before opening the app to the public. */
+    private final boolean exposeDetail;
+
+    ProblemDetailAdvice(@Value("${veloraa.errors.expose-detail:true}") boolean exposeDetail) {
+        this.exposeDetail = exposeDetail;
+    }
 
     @ExceptionHandler(AppException.class)
     public ProblemDetail handleApp(AppException ex) {
@@ -52,11 +61,19 @@ public class ProblemDetailAdvice {
     @ExceptionHandler(Exception.class)
     public ProblemDetail handleUnexpected(Exception ex, HttpServletRequest request) {
         log.error("Unhandled exception at {} {}", request.getMethod(), request.getRequestURI(), ex);
-        ProblemDetail pd = ProblemDetail.forStatusAndDetail(
-                HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred");
+        Throwable root = ex;
+        while (root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+        String cause = root.getClass().getSimpleName() + (root.getMessage() != null ? ": " + root.getMessage() : "");
+        String detail = exposeDetail ? cause : "An unexpected error occurred";
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, detail);
         pd.setTitle(titleOf(ErrorCode.INTERNAL));
         pd.setType(URI.create(TYPE_BASE + slug(ErrorCode.INTERNAL)));
         pd.setProperty("code", ErrorCode.INTERNAL.name());
+        if (exposeDetail) {
+            pd.setProperty("cause", cause);
+        }
         return pd;
     }
 

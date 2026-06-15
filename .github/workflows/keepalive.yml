@@ -1,0 +1,20 @@
+name: Keep API warm
+
+# Render's free tier spins the instance down after ~15 min idle; the next request then
+# pays a ~40s JVM cold start. Pinging /actuator/health every ~10 min keeps it warm.
+# NOTE: GitHub disables scheduled workflows after 60 days of repo inactivity, and cron
+# timing can drift a few minutes. For rock-solid uptime use an external monitor
+# (UptimeRobot / cron-job.org, 5-min interval) or Render's paid always-on plan.
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Ping health endpoint
+        run: curl -fsS --max-time 90 https://scoutsaas-api.onrender.com/actuator/health || true
