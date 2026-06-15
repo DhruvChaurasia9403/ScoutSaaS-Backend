@@ -15,7 +15,10 @@ spring:
       connection-timeout: 10000
   jpa:
     hibernate:
-      ddl-auto: validate
+      # Flyway is the schema source of truth in prod; skipping Hibernate's per-entity
+      # schema validation cuts startup time (it issues metadata queries to remote Neon
+      # for every entity) so the app binds its port within the platform's deploy window.
+      ddl-auto: none
 
 management:
   endpoints:
