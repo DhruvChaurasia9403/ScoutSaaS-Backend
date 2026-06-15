@@ -10,9 +10,17 @@ spring:
     username: ${DB_USER}
     password: ${DB_PASSWORD}
     hikari:
-      maximum-pool-size: ${DB_POOL_MAX:10}
-      minimum-idle: 2
-      connection-timeout: 10000
+      # Neon's serverless compute auto-suspends and its pooler drops idle connections,
+      # which surfaced as "SQLException: Connection is closed". Keep the pool small, don't
+      # hold idle connections long enough to go stale, retire/keep-alive well before Neon
+      # would, and allow time for a suspended compute to wake on the next checkout.
+      maximum-pool-size: ${DB_POOL_MAX:5}
+      minimum-idle: 0
+      connection-timeout: 20000
+      idle-timeout: 30000
+      keepalive-time: 30000
+      max-lifetime: 180000
+      validation-timeout: 5000
   jpa:
     hibernate:
       # Flyway is the schema source of truth in prod; skipping Hibernate's per-entity
