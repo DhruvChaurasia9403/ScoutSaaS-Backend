@@ -65,12 +65,33 @@ veloraa:
     # Comma-separated emails promoted to platform ADMIN on sign-in (operator accounts).
     admin-emails: ${ADMIN_EMAILS:}
   ai:
+    # Multi-provider AI with automatic failover. Each call tries providers in `order`,
+    # skips any without an API key, and falls through to the next on ANY error (quota,
+    # outage, bad key). Add whichever keys you have — set just one, or several for
+    # resilience. Reorder to change priority (e.g. AI_ORDER=claude,openai,gemini).
+    order: ${AI_ORDER:gemini,openai,claude,grok,perplexity}
+    timeout: PT45S
+    max-output-tokens: ${AI_MAX_OUTPUT_TOKENS:2048}
     gemini:
       api-key: ${GEMINI_API_KEY:}
       model: ${GEMINI_MODEL:gemini-2.0-flash}
       base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com/v1beta}
-      timeout: PT45S
-      max-output-tokens: ${GEMINI_MAX_OUTPUT_TOKENS:2048}
+    openai:
+      api-key: ${OPENAI_API_KEY:}
+      model: ${OPENAI_MODEL:gpt-4o-mini}
+      base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
+    claude:
+      api-key: ${ANTHROPIC_API_KEY:}
+      model: ${ANTHROPIC_MODEL:claude-3-5-haiku-latest}
+      base-url: ${ANTHROPIC_BASE_URL:https://api.anthropic.com/v1}
+    grok:
+      api-key: ${XAI_API_KEY:}
+      model: ${XAI_MODEL:grok-2-latest}
+      base-url: ${XAI_BASE_URL:https://api.x.ai/v1}
+    perplexity:
+      api-key: ${PERPLEXITY_API_KEY:}
+      model: ${PERPLEXITY_MODEL:sonar}
+      base-url: ${PERPLEXITY_BASE_URL:https://api.perplexity.ai}
   crypto:
     # Dev-only passphrase; override with TOKEN_ENCRYPTION_KEY in prod. Used to
     # encrypt per-user Gmail OAuth tokens at rest (AES-256-GCM).
