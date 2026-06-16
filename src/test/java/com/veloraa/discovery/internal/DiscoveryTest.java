@@ -178,6 +178,34 @@ class DiscoveryTest {
     }
 
     @Test
+    void savedBucketTracksStarredLeads() {
+        when(source.search(any())).thenReturn(List.of(
+                business("Keep", "https://keep.me"), business("Skip", "https://skip.me")));
+        UUID org = seedFundedOrg(50);
+        discovery.discover(org, request());
+
+        List<LeadView> all = discovery.listLeads(org, null);
+        assertThat(all).allMatch(l -> !l.saved());                       // nothing saved yet
+        assertThat(discovery.listSavedLeads(org, 0, 20).items()).isEmpty();
+
+        UUID keepId = all.stream().filter(l -> "Keep".equals(l.name()))
+                .findFirst().orElseThrow().orgLeadId();
+        discovery.setSaved(org, keepId, true);
+
+        LeadPage saved = discovery.listSavedLeads(org, 0, 20);
+        assertThat(saved.items()).singleElement().satisfies(l -> {
+            assertThat(l.name()).isEqualTo("Keep");
+            assertThat(l.saved()).isTrue();
+        });
+        assertThat(discovery.getLead(org, keepId).orElseThrow().saved()).isTrue();
+
+        // Unstarring removes it from the bucket and clears the flag.
+        discovery.setSaved(org, keepId, false);
+        assertThat(discovery.listSavedLeads(org, 0, 20).items()).isEmpty();
+        assertThat(discovery.getLead(org, keepId).orElseThrow().saved()).isFalse();
+    }
+
+    @Test
     void runIsCappedAtResultsPerRun() {
         List<DiscoveredBusiness> many = new ArrayList<>();
         for (int i = 0; i < 25; i++) {

@@ -199,6 +199,25 @@ class DiscoveryService implements DiscoveryFacade {
     }
 
     @Override
+    @Transactional
+    public void setSaved(UUID organizationId, UUID orgLeadId, boolean saved) {
+        OrgLead orgLead = orgLeads.findByIdAndOrganizationId(orgLeadId, organizationId)
+                .orElseThrow(() -> AppException.notFound("Lead not found: " + orgLeadId));
+        orgLead.setSaved(saved, Instant.now());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public LeadPage listSavedLeads(UUID organizationId, int page, int size) {
+        int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        int safePage = Math.max(page, 0);
+        PageRequest pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "savedAt"));
+        Page<OrgLead> savedPage = orgLeads.findByOrganizationIdAndSavedIsTrue(organizationId, pageable);
+        List<LeadView> items = toViews(savedPage.getContent());
+        return LeadPage.of(items, safePage, safeSize, savedPage.getTotalElements());
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<LeadView> listLeadsByIds(UUID organizationId, Collection<UUID> orgLeadIds) {
         if (orgLeadIds == null || orgLeadIds.isEmpty()) {
@@ -279,6 +298,7 @@ class DiscoveryService implements DiscoveryFacade {
                 lead.getEmail(),
                 lead.getWebsite(),
                 lead.hasWebsite(),
-                orgLead.getStage());
+                orgLead.getStage(),
+                orgLead.isSaved());
     }
 }

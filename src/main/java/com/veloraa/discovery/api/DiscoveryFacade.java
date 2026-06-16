@@ -25,6 +25,12 @@ public interface DiscoveryFacade {
      */
     LeadPage listLeads(UUID organizationId, LeadStage stageFilter, String nicheKey, int page, int size);
 
+    /** Star/unstar a lead into the organization's Saved bucket (the wishlist). */
+    void setSaved(UUID organizationId, UUID orgLeadId, boolean saved);
+
+    /** A numbered page of the organization's saved (starred) leads, newest-saved first. */
+    LeadPage listSavedLeads(UUID organizationId, int page, int size);
+
     /** Resolve a set of the org's leads by their org-lead ids (for cross-module views like the inbox). */
     List<LeadView> listLeadsByIds(UUID organizationId, Collection<UUID> orgLeadIds);
 

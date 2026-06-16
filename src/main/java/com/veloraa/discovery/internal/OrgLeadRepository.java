@@ -27,6 +27,9 @@ interface OrgLeadRepository extends JpaRepository<OrgLead, UUID> {
 
     List<OrgLead> findByOrganizationIdAndIdIn(UUID organizationId, Collection<UUID> ids);
 
+    /** The org's saved (starred) leads — the Saved bucket. Sort comes from the {@link Pageable}. */
+    Page<OrgLead> findByOrganizationIdAndSavedIsTrue(UUID organizationId, Pageable pageable);
+
     /** A page of the org's leads, optionally filtered by pipeline stage. Sort comes from the {@link Pageable}. */
     @Query(value = "select ol from OrgLead ol where ol.organizationId = :org "
             + "and (:stage is null or ol.stage = :stage)",
