@@ -20,7 +20,7 @@ public class AiProperties {
     private Duration timeout = Duration.ofSeconds(45);
     private int maxOutputTokens = 2048;
 
-    private Provider openrouter = provider("deepseek/deepseek-chat", "https://openrouter.ai/api/v1");
+    private Provider openrouter = provider("openai/gpt-4o-mini", "https://openrouter.ai/api/v1");
     private Provider groq = provider("llama-3.3-70b-versatile", "https://api.groq.com/openai/v1");
 
     private static Provider provider(String model, String baseUrl) {

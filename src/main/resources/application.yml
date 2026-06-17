@@ -74,7 +74,9 @@ veloraa:
     max-output-tokens: ${AI_MAX_OUTPUT_TOKENS:2048}
     openrouter:
       api-key: ${OPENROUTER_API_KEY:}
-      model: ${OPENROUTER_MODEL:deepseek/deepseek-chat}
+      # gpt-4o-mini: strong, reliable copy + JSON, cheap. For top-tier outreach copy set
+      # OPENROUTER_MODEL=openai/gpt-4o (or anthropic/claude-3.7-sonnet) — no code change.
+      model: ${OPENROUTER_MODEL:openai/gpt-4o-mini}
       base-url: ${OPENROUTER_BASE_URL:https://openrouter.ai/api/v1}
     groq:
       api-key: ${GROQ_API_KEY:}
