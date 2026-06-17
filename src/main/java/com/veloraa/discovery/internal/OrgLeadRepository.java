@@ -16,6 +16,9 @@ interface OrgLeadRepository extends JpaRepository<OrgLead, UUID> {
 
     boolean existsByOrganizationIdAndLeadId(UUID organizationId, UUID leadId);
 
+    /** How many leads this org holds in its roster (drives the per-plan roster cap). */
+    long countByOrganizationId(UUID organizationId);
+
     /** Live count of how many orgs currently hold a single lead (the anti-spam ceiling check). */
     long countByLeadId(UUID leadId);
 

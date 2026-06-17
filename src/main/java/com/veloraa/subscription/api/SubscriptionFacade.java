@@ -25,6 +25,9 @@ public interface SubscriptionFacade {
     /** The org's per-day AI-action cap (from its plan). */
     int dailyAiCap(UUID organizationId);
 
+    /** Max leads the org may hold in its roster (from its plan). */
+    int maxRoster(UUID organizationId);
+
     /** Switch an org to a plan (admin/manual until Stripe). Resets the period + grants the allowance. */
     void assignPlan(UUID organizationId, String planCode, UUID actorUserId);
 

@@ -12,6 +12,7 @@ import com.veloraa.org.api.OrgRole;
 import com.veloraa.shared.error.AppException;
 import jakarta.validation.Valid;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -74,6 +75,15 @@ class DiscoveryController {
         discovery.setSaved(orgId, orgLeadId, body.saved());
         return discovery.getLead(orgId, orgLeadId)
                 .orElseThrow(() -> AppException.notFound("Lead not found: " + orgLeadId));
+    }
+
+    /** Remove a lead from the org's roster (frees a slot toward the plan's roster cap). */
+    @DeleteMapping("/leads/{orgLeadId}")
+    void removeLead(@PathVariable UUID orgId,
+                    @PathVariable UUID orgLeadId,
+                    @AuthenticationPrincipal AuthPrincipal principal) {
+        orgAccess.require(orgId, principal.userId(), OrgRole.MEMBER);
+        discovery.removeLead(orgId, orgLeadId);
     }
 
     /** The org's Saved bucket — a numbered page of starred leads, newest-saved first. */
