@@ -71,13 +71,13 @@ public class BulkSendService {
 
     // ---- API (called by the controller) ---------------------------------------
 
-    public BulkPreview preview(UUID organizationId, UUID userId) {
-        int eligible = eligibleLeadIds(organizationId).size();
+    public BulkPreview preview(UUID organizationId, UUID userId, com.veloraa.discovery.api.LeadStage stage) {
+        int eligible = eligibleLeadIds(organizationId, stage).size();
         return new BulkPreview(eligible, eligible * properties.getCreditsPerLead(),
                 gmail.status(userId).connected(), credit.balance(organizationId));
     }
 
-    public BulkJobView start(UUID organizationId, UUID userId, boolean notify) {
+    public BulkJobView start(UUID organizationId, UUID userId, boolean notify, com.veloraa.discovery.api.LeadStage stage) {
         if (!properties.isEnabled()) {
             throw AppException.validation("Auto-send is currently disabled.");
         }
@@ -87,7 +87,7 @@ public class BulkSendService {
         if (!gmail.status(userId).connected()) {
             throw AppException.validation("Connect your Gmail before starting an auto-send.");
         }
-        List<UUID> leadIds = eligibleLeadIds(organizationId);
+        List<UUID> leadIds = eligibleLeadIds(organizationId, stage);
         if (leadIds.isEmpty()) {
             throw AppException.validation("No contactable, un-contacted leads to send to.");
         }
@@ -102,13 +102,13 @@ public class BulkSendService {
         return store.cancel(organizationId, jobId);
     }
 
-    /** Contactable (has email), not-yet-contacted org leads, capped at the max batch size. */
-    private List<UUID> eligibleLeadIds(UUID organizationId) {
+    /** Contactable (has email), not-yet-contacted org leads (optionally a single stage), capped at the max batch. */
+    private List<UUID> eligibleLeadIds(UUID organizationId, com.veloraa.discovery.api.LeadStage stage) {
         Set<UUID> contacted = new HashSet<>();
         for (InboxThreadView thread : acquisition.listInbox(organizationId)) {
             contacted.add(thread.orgLeadId());
         }
-        return discovery.listLeads(organizationId, null).stream()
+        return discovery.listLeads(organizationId, stage).stream()
                 .filter(lead -> lead.email() != null && !lead.email().isBlank())
                 .map(LeadView::orgLeadId)
                 .filter(id -> !contacted.contains(id))

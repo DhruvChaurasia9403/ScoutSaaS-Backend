@@ -36,6 +36,9 @@ public interface DiscoveryFacade {
 
     Optional<LeadView> getLead(UUID organizationId, UUID orgLeadId);
 
+    /** Remove a lead from the org's roster (deletes the org_lead; cascades its analysis/outreach/etc.). */
+    void removeLead(UUID organizationId, UUID orgLeadId);
+
     /**
      * Persist a new pipeline stage on the org's lead. Transition legality is the
      * CRM module's concern; this just writes the value.

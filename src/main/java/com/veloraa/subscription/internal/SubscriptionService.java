@@ -88,8 +88,8 @@ class SubscriptionService implements SubscriptionFacade {
     public SubscriptionView view(UUID organizationId) {
         Subscription sub = ensure(organizationId);
         Plan p = Plan.fromCode(sub.getPlanCode());
-        return new SubscriptionView(p.name(), p.displayName(), p.monthlyCredits(), p.seats(),
-                sub.getCurrentPeriodEnd(), featureNames(p));
+        return new SubscriptionView(p.name(), p.displayName(), effectiveCredits(p), p.seats(),
+                p.maxRoster(), sub.getCurrentPeriodEnd(), featureNames(p));
     }
 
     @Override
@@ -111,6 +111,12 @@ class SubscriptionService implements SubscriptionFacade {
     @Transactional
     public int dailyAiCap(UUID organizationId) {
         return plan(organizationId).dailyAiCap();
+    }
+
+    @Override
+    @Transactional
+    public int maxRoster(UUID organizationId) {
+        return plan(organizationId).maxRoster();
     }
 
     @Override

@@ -58,16 +58,19 @@ class DiscoveryService implements DiscoveryFacade {
     private final OrgLeadRepository orgLeads;
     private final CreditFacade credit;
     private final DiscoveryProperties properties;
+    private final com.veloraa.subscription.api.SubscriptionFacade subscriptions;
 
     DiscoveryService(LeadSourceAdapter source, LeadIngestionService ingestion,
                      LeadRepository leads, OrgLeadRepository orgLeads,
-                     CreditFacade credit, DiscoveryProperties properties) {
+                     CreditFacade credit, DiscoveryProperties properties,
+                     com.veloraa.subscription.api.SubscriptionFacade subscriptions) {
         this.source = source;
         this.ingestion = ingestion;
         this.leads = leads;
         this.orgLeads = orgLeads;
         this.credit = credit;
         this.properties = properties;
+        this.subscriptions = subscriptions;
     }
 
     @Override
@@ -81,13 +84,23 @@ class DiscoveryService implements DiscoveryFacade {
             return new DiscoverySummary(0, 0, 0);
         }
 
+        // Roster cap (per plan): don't let an org hoard unlimited leads. Stop before any
+        // credit hold or upstream call when the roster is full, and only ever top it up to the cap.
+        int maxRoster = subscriptions.maxRoster(organizationId);
+        long current = orgLeads.countByOrganizationId(organizationId);
+        if (current >= maxRoster) {
+            throw AppException.conflict("Your roster is full (" + maxRoster
+                    + " leads). Remove some leads or upgrade your plan to discover more.");
+        }
+        int perRun = (int) Math.min(properties.getResultsPerRun(), maxRoster - current);
+
         int cost = properties.getSearchCost();
         if (cost <= 0) {
             // Search charging disabled by config: run without a hold.
             List<DiscoveredBusiness> found = source.search(request);
             LeadIngestionService.IngestionResult result = ingestion.ingest(
                     organizationId, source.sourceName(), found,
-                    properties.getMaxOrgsPerLead(), properties.getResultsPerRun());
+                    properties.getMaxOrgsPerLead(), perRun);
             recordRunOutcome(runKey, result.addedToOrg());
             return new DiscoverySummary(result.found(), result.newGlobalLeads(), result.addedToOrg());
         }
@@ -100,7 +113,7 @@ class DiscoveryService implements DiscoveryFacade {
             List<DiscoveredBusiness> found = source.search(request);
             LeadIngestionService.IngestionResult result = ingestion.ingest(
                     organizationId, source.sourceName(), found,
-                    properties.getMaxOrgsPerLead(), properties.getResultsPerRun());
+                    properties.getMaxOrgsPerLead(), perRun);
 
             // Only charge for a run that actually delivered new leads; otherwise refund.
             if (result.addedToOrg() > 0) {
@@ -196,6 +209,14 @@ class DiscoveryService implements DiscoveryFacade {
         }
         List<LeadView> items = toViews(orgLeadPage.getContent());
         return LeadPage.of(items, safePage, safeSize, orgLeadPage.getTotalElements());
+    }
+
+    @Override
+    @Transactional
+    public void removeLead(UUID organizationId, UUID orgLeadId) {
+        OrgLead orgLead = orgLeads.findByIdAndOrganizationId(orgLeadId, organizationId)
+                .orElseThrow(() -> AppException.notFound("Lead not found: " + orgLeadId));
+        orgLeads.delete(orgLead); // FK cascade removes its analysis / outreach / notes / followups / proposals
     }
 
     @Override

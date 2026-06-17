@@ -5,6 +5,7 @@ import com.veloraa.bulk.api.BulkJobView;
 import com.veloraa.bulk.api.BulkPreview;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.veloraa.bulk.internal.BulkSendService;
+import com.veloraa.discovery.api.LeadStage;
 import com.veloraa.org.api.OrgAccessFacade;
 import com.veloraa.org.api.OrgRole;
 import org.springframework.http.ResponseEntity;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
@@ -32,9 +34,11 @@ class BulkController {
     }
 
     @GetMapping("/preview")
-    BulkPreview preview(@PathVariable UUID orgId, @AuthenticationPrincipal AuthPrincipal principal) {
+    BulkPreview preview(@PathVariable UUID orgId,
+                        @RequestParam(required = false) LeadStage stage,
+                        @AuthenticationPrincipal AuthPrincipal principal) {
         orgAccess.require(orgId, principal.userId(), OrgRole.MEMBER);
-        return bulk.preview(orgId, principal.userId());
+        return bulk.preview(orgId, principal.userId(), stage);
     }
 
     @PostMapping
@@ -42,7 +46,8 @@ class BulkController {
                       @AuthenticationPrincipal AuthPrincipal principal) {
         orgAccess.require(orgId, principal.userId(), OrgRole.MEMBER);
         boolean notify = body == null || body.notifyOnComplete() == null || body.notifyOnComplete();
-        return bulk.start(orgId, principal.userId(), notify);
+        LeadStage stage = body == null ? null : body.stage();
+        return bulk.start(orgId, principal.userId(), notify, stage);
     }
 
     @GetMapping
@@ -58,7 +63,7 @@ class BulkController {
         return bulk.cancel(orgId, jobId);
     }
 
-    /** {@code notify} defaults to true when the body or field is omitted. */
-    record StartRequest(@JsonProperty("notify") Boolean notifyOnComplete) {
+    /** {@code notify} defaults to true when omitted; {@code stage} (optional) limits the send to one pipeline stage. */
+    record StartRequest(@JsonProperty("notify") Boolean notifyOnComplete, LeadStage stage) {
     }
 }

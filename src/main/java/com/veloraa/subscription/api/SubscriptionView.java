@@ -9,6 +9,7 @@ public record SubscriptionView(
         String planName,
         int monthlyCredits,
         int seats,
+        int maxRoster,
         Instant currentPeriodEnd,
         List<String> features) {
 }
