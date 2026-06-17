@@ -11,6 +11,8 @@ import com.veloraa.inbox.api.ContactPolicyFacade;
 import com.veloraa.inbox.api.GmailFacade;
 import com.veloraa.inbox.api.SuppressionFacade;
 import com.veloraa.shared.error.AppException;
+import com.veloraa.subscription.api.Feature;
+import com.veloraa.subscription.api.SubscriptionFacade;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -54,16 +56,18 @@ class FollowupService implements FollowupFacade {
     private final ContactPolicyFacade contactPolicy;
     private final FollowupSequenceRepository sequences;
     private final FollowupStepRepository steps;
+    private final SubscriptionFacade subscriptions;
 
     FollowupService(DiscoveryFacade discovery, GmailFacade gmail, SuppressionFacade suppression,
                     ContactPolicyFacade contactPolicy, FollowupSequenceRepository sequences,
-                    FollowupStepRepository steps) {
+                    FollowupStepRepository steps, SubscriptionFacade subscriptions) {
         this.discovery = discovery;
         this.gmail = gmail;
         this.suppression = suppression;
         this.contactPolicy = contactPolicy;
         this.sequences = sequences;
         this.steps = steps;
+        this.subscriptions = subscriptions;
     }
 
     @Override
@@ -78,6 +82,9 @@ class FollowupService implements FollowupFacade {
             return toView(active.get());
         }
 
+        if (!subscriptions.entitled(organizationId, Feature.FOLLOWUPS)) {
+            throw AppException.forbidden("Automated follow-ups are a Pro feature — upgrade to enable sequences.");
+        }
         // A new sequence queues 3 more emails — respect the cross-org contact guard before starting.
         contactPolicy.assertCanContact(lead.leadId(), organizationId);
 

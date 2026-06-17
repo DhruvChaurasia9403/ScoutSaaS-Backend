@@ -18,6 +18,8 @@ import com.veloraa.crm.api.CrmFacade;
 import com.veloraa.discovery.api.DiscoveryFacade;
 import com.veloraa.discovery.api.LeadStage;
 import com.veloraa.discovery.api.LeadView;
+import com.veloraa.subscription.api.Feature;
+import com.veloraa.subscription.api.SubscriptionFacade;
 import com.veloraa.intelligence.api.AnalysisView;
 import com.veloraa.intelligence.api.IntelligenceFacade;
 import com.veloraa.shared.error.AppException;
@@ -59,11 +61,13 @@ class AcquisitionService implements AcquisitionFacade {
     private final OutreachMessageRepository messages;
     private final UserDirectoryFacade userDirectory;
     private final CrmFacade crm;
+    private final SubscriptionFacade subscriptions;
 
     AcquisitionService(DiscoveryFacade discovery, IntelligenceFacade intelligence, CreditFacade credit,
                        GeminiClient gemini, AiUsageFacade aiUsage, GmailFacade gmail, SuppressionFacade suppression,
                        ContactPolicyFacade contactPolicy, ObjectMapper objectMapper,
-                       OutreachMessageRepository messages, UserDirectoryFacade userDirectory, CrmFacade crm) {
+                       OutreachMessageRepository messages, UserDirectoryFacade userDirectory, CrmFacade crm,
+                       SubscriptionFacade subscriptions) {
         this.discovery = discovery;
         this.intelligence = intelligence;
         this.credit = credit;
@@ -76,6 +80,7 @@ class AcquisitionService implements AcquisitionFacade {
         this.messages = messages;
         this.userDirectory = userDirectory;
         this.crm = crm;
+        this.subscriptions = subscriptions;
     }
 
     @Override
@@ -182,6 +187,9 @@ class AcquisitionService implements AcquisitionFacade {
                 .orElseThrow(() -> AppException.notFound("Lead not found: " + orgLeadId));
         if (lead.email() == null || lead.email().isBlank()) {
             throw AppException.validation("This lead has no email address to send to.");
+        }
+        if (!subscriptions.entitled(organizationId, Feature.GMAIL_SEND)) {
+            throw AppException.forbidden("Sending from Gmail is a paid feature — upgrade your plan to send outreach.");
         }
         if (suppression.isSuppressed(organizationId, lead.email())) {
             throw AppException.conflict("This recipient is on your suppression list (opted out).");
