@@ -49,14 +49,16 @@ class AuthController {
     private final PasswordAuthService passwordAuth;
     private final UserGeoService userGeo;
     private final AuthProperties properties;
+    private final com.veloraa.config.ClientIpResolver clientIpResolver;
     private final SecureRandom random = new SecureRandom();
 
     AuthController(AuthService authService, PasswordAuthService passwordAuth, UserGeoService userGeo,
-                   AuthProperties properties) {
+                   AuthProperties properties, com.veloraa.config.ClientIpResolver clientIpResolver) {
         this.authService = authService;
         this.passwordAuth = passwordAuth;
         this.userGeo = userGeo;
         this.properties = properties;
+        this.clientIpResolver = clientIpResolver;
     }
 
     @GetMapping("/google")
@@ -110,7 +112,7 @@ class AuthController {
     @GetMapping("/me")
     AuthService.MeView me(@AuthenticationPrincipal AuthPrincipal principal, HttpServletRequest request) {
         // Best-effort, off-thread, throttled, opt-in (veloraa.geoip.enabled): record approx. location.
-        userGeo.recordLoginLocation(principal.userId(), clientIp(request));
+        userGeo.recordLoginLocation(principal.userId(), clientIpResolver.resolve(request));
         return authService.me(principal.userId());
     }
 
@@ -206,14 +208,6 @@ class AuthController {
                 .httpOnly(true)
                 .secure(properties.getRefresh().isCookieSecure())
                 .sameSite(properties.getRefresh().getCookieSameSite());
-    }
-
-    private static String clientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
     }
 
     private static String readCookie(HttpServletRequest request, String name) {

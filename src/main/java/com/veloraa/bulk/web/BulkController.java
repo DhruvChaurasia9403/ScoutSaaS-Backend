@@ -8,6 +8,9 @@ import com.veloraa.bulk.internal.BulkSendService;
 import com.veloraa.discovery.api.LeadStage;
 import com.veloraa.org.api.OrgAccessFacade;
 import com.veloraa.org.api.OrgRole;
+import com.veloraa.shared.error.AppException;
+import com.veloraa.subscription.api.Feature;
+import com.veloraa.subscription.api.SubscriptionFacade;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,10 +30,12 @@ class BulkController {
 
     private final BulkSendService bulk;
     private final OrgAccessFacade orgAccess;
+    private final SubscriptionFacade subscriptions;
 
-    BulkController(BulkSendService bulk, OrgAccessFacade orgAccess) {
+    BulkController(BulkSendService bulk, OrgAccessFacade orgAccess, SubscriptionFacade subscriptions) {
         this.bulk = bulk;
         this.orgAccess = orgAccess;
+        this.subscriptions = subscriptions;
     }
 
     @GetMapping("/preview")
@@ -45,6 +50,9 @@ class BulkController {
     BulkJobView start(@PathVariable UUID orgId, @RequestBody(required = false) StartRequest body,
                       @AuthenticationPrincipal AuthPrincipal principal) {
         orgAccess.require(orgId, principal.userId(), OrgRole.MEMBER);
+        if (!subscriptions.entitled(orgId, Feature.BULK)) {
+            throw AppException.forbidden("Bulk auto-send is a Pro feature — upgrade your plan to send to your whole roster at once.");
+        }
         boolean notify = body == null || body.notifyOnComplete() == null || body.notifyOnComplete();
         LeadStage stage = body == null ? null : body.stage();
         return bulk.start(orgId, principal.userId(), notify, stage);

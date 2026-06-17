@@ -41,15 +41,18 @@ public class StartupSecretsValidator {
     private final String jwtSecret;
     private final String tokenKey;
     private final String emailSalt;
+    private final int discoverySearchCost;
 
     StartupSecretsValidator(Environment environment,
                             @Value("${veloraa.auth.jwt.secret:}") String jwtSecret,
                             @Value("${veloraa.crypto.token-key:}") String tokenKey,
-                            @Value("${veloraa.outreach.email-hash-salt:}") String emailSalt) {
+                            @Value("${veloraa.outreach.email-hash-salt:}") String emailSalt,
+                            @Value("${veloraa.discovery.search-cost:2}") int discoverySearchCost) {
         this.environment = environment;
         this.jwtSecret = jwtSecret;
         this.tokenKey = tokenKey;
         this.emailSalt = emailSalt;
+        this.discoverySearchCost = discoverySearchCost;
     }
 
     @PostConstruct
@@ -62,6 +65,12 @@ public class StartupSecretsValidator {
         check(problems, "JWT_SECRET (veloraa.auth.jwt.secret)", jwtSecret, DEV_JWT_SECRET, 32);
         check(problems, "TOKEN_ENCRYPTION_KEY (veloraa.crypto.token-key)", tokenKey, DEV_TOKEN_KEY, 16);
         check(problems, "SUPPRESS_HASH_SALT (veloraa.outreach.email-hash-salt)", emailSalt, DEV_EMAIL_SALT, 16);
+        // A zero/negative search cost disables credit charging for discovery — fine for tests,
+        // catastrophic in prod (unlimited free searches hammering the upstream source).
+        if (discoverySearchCost <= 0) {
+            problems.add("DISCOVERY_SEARCH_COST (veloraa.discovery.search-cost) must be >= 1 in prod "
+                    + "(found " + discoverySearchCost + ") — a zero cost lets users run unlimited free searches.");
+        }
         if (!problems.isEmpty()) {
             throw new IllegalStateException(
                     "Refusing to start under the 'prod' profile with insecure secrets:\n  - "

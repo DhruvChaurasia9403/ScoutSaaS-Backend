@@ -29,31 +29,40 @@ class StartupSecretsValidatorTest {
         return env;
     }
 
+    private static final int VALID_SEARCH_COST = 2;
+
     @Test
     void prodWithDevDefaultsRefusesToStart() {
         StartupSecretsValidator validator =
-                new StartupSecretsValidator(profile("prod"), DEV_JWT, DEV_TOKEN, DEV_SALT);
+                new StartupSecretsValidator(profile("prod"), DEV_JWT, DEV_TOKEN, DEV_SALT, VALID_SEARCH_COST);
         assertThrows(IllegalStateException.class, validator::validate);
     }
 
     @Test
     void prodWithBlankJwtRefusesToStart() {
         StartupSecretsValidator validator =
-                new StartupSecretsValidator(profile("prod"), "", STRONG_TOKEN, STRONG_SALT);
+                new StartupSecretsValidator(profile("prod"), "", STRONG_TOKEN, STRONG_SALT, VALID_SEARCH_COST);
+        assertThrows(IllegalStateException.class, validator::validate);
+    }
+
+    @Test
+    void prodWithZeroSearchCostRefusesToStart() {
+        StartupSecretsValidator validator =
+                new StartupSecretsValidator(profile("prod"), STRONG_JWT, STRONG_TOKEN, STRONG_SALT, 0);
         assertThrows(IllegalStateException.class, validator::validate);
     }
 
     @Test
     void prodWithStrongUniqueSecretsStarts() {
         StartupSecretsValidator validator =
-                new StartupSecretsValidator(profile("prod"), STRONG_JWT, STRONG_TOKEN, STRONG_SALT);
+                new StartupSecretsValidator(profile("prod"), STRONG_JWT, STRONG_TOKEN, STRONG_SALT, VALID_SEARCH_COST);
         assertDoesNotThrow(validator::validate);
     }
 
     @Test
     void localProfileKeepsDevDefaults() {
         StartupSecretsValidator validator =
-                new StartupSecretsValidator(profile("local"), DEV_JWT, DEV_TOKEN, DEV_SALT);
+                new StartupSecretsValidator(profile("local"), DEV_JWT, DEV_TOKEN, DEV_SALT, 0);
         assertDoesNotThrow(validator::validate);
     }
 }
