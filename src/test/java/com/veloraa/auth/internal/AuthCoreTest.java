@@ -64,7 +64,7 @@ class AuthCoreTest {
         OrgMembershipView personal = memberships.get(0);
         assertThat(personal.role()).isEqualTo(OrgRole.OWNER);
         assertThat(personal.personal()).isTrue();
-        assertThat(credits.balance(personal.organizationId())).isEqualTo(20);
+        assertThat(credits.balance(personal.organizationId())).isEqualTo(25);
     }
 
     @Test
@@ -76,7 +76,7 @@ class AuthCoreTest {
         List<OrgMembershipView> memberships = organizations.listMembershipsForUser(first.userId());
         assertThat(memberships).hasSize(1);
         // The signup bonus is granted exactly once, not on every login.
-        assertThat(credits.balance(memberships.get(0).organizationId())).isEqualTo(20);
+        assertThat(credits.balance(memberships.get(0).organizationId())).isEqualTo(25);
     }
 
     @Test

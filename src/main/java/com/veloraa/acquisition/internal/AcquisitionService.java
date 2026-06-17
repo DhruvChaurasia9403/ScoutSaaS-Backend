@@ -14,7 +14,9 @@ import com.veloraa.inbox.api.ContactPolicyFacade;
 import com.veloraa.inbox.api.GmailFacade;
 import com.veloraa.inbox.api.SuppressionFacade;
 import com.veloraa.credit.api.CreditFacade;
+import com.veloraa.crm.api.CrmFacade;
 import com.veloraa.discovery.api.DiscoveryFacade;
+import com.veloraa.discovery.api.LeadStage;
 import com.veloraa.discovery.api.LeadView;
 import com.veloraa.intelligence.api.AnalysisView;
 import com.veloraa.intelligence.api.IntelligenceFacade;
@@ -56,11 +58,12 @@ class AcquisitionService implements AcquisitionFacade {
     private final ObjectMapper objectMapper;
     private final OutreachMessageRepository messages;
     private final UserDirectoryFacade userDirectory;
+    private final CrmFacade crm;
 
     AcquisitionService(DiscoveryFacade discovery, IntelligenceFacade intelligence, CreditFacade credit,
                        GeminiClient gemini, AiUsageFacade aiUsage, GmailFacade gmail, SuppressionFacade suppression,
                        ContactPolicyFacade contactPolicy, ObjectMapper objectMapper,
-                       OutreachMessageRepository messages, UserDirectoryFacade userDirectory) {
+                       OutreachMessageRepository messages, UserDirectoryFacade userDirectory, CrmFacade crm) {
         this.discovery = discovery;
         this.intelligence = intelligence;
         this.credit = credit;
@@ -72,6 +75,7 @@ class AcquisitionService implements AcquisitionFacade {
         this.objectMapper = objectMapper;
         this.messages = messages;
         this.userDirectory = userDirectory;
+        this.crm = crm;
     }
 
     @Override
@@ -190,6 +194,8 @@ class AcquisitionService implements AcquisitionFacade {
         GmailFacade.SendResult sent = gmail.sendAs(actorUserId, lead.email(), subject, message.getBody());
         message.markSent(sent.messageId(), sent.threadId(), lead.email(), actorUserId);
         contactPolicy.recordContact(lead.leadId(), organizationId);
+        // Seamless pipeline: a sent outreach moves the lead out of NEW into CONTACTED.
+        crm.autoAdvance(organizationId, orgLeadId, LeadStage.CONTACTED, actorUserId, "outreach sent");
         return toView(message);
     }
 

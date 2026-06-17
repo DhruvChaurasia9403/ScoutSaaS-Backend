@@ -50,6 +50,16 @@ class UserDirectoryService implements UserDirectoryFacade {
 
     @Override
     @Transactional(readOnly = true)
+    public List<UserContact> allContacts() {
+        // Loads every user — fine at current scale; page this if the user base grows large.
+        return users.findAll().stream()
+                .filter(u -> u.getEmail() != null && !u.getEmail().isBlank())
+                .map(u -> new UserContact(u.getId(), u.getEmail(), u.getName()))
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<GeoBucket> userGeoDistribution(int limit) {
         int safeLimit = Math.max(1, Math.min(limit, 1000));
         return users.aggregateUserGeo(safeLimit).stream()

@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** Platform-operator console. Every endpoint requires the platform ADMIN role. */
@@ -80,6 +81,14 @@ class AdminController {
         return admin.orgDetail(orgId);
     }
 
+    @PostMapping("/broadcast")
+    Map<String, Object> broadcast(@RequestBody BroadcastRequest request,
+                                  @AuthenticationPrincipal AuthPrincipal principal) {
+        requireAdmin(principal);
+        int recipients = admin.broadcast(request.subject(), request.message(), principal.userId());
+        return Map.of("recipients", recipients);
+    }
+
     private static void requireAdmin(AuthPrincipal principal) {
         if (principal == null || principal.role() != PlatformRole.ADMIN) {
             throw AppException.forbidden("Platform admin access required.");
@@ -87,6 +96,9 @@ class AdminController {
     }
 
     record AdjustCreditsRequest(int amount, String reason) {
+    }
+
+    record BroadcastRequest(String subject, String message) {
     }
 
     record UpdateTicketRequest(TicketStatus status) {

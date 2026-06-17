@@ -16,6 +16,13 @@ public interface CrmFacade {
      */
     LeadView changeStage(UUID organizationId, UUID orgLeadId, LeadStage newStage, UUID actorUserId);
 
+    /**
+     * System-driven, forward-only stage advance (e.g. on send / reply / proposal sent).
+     * No-op if the lead is already at or past {@code target}, or is in a terminal stage
+     * (WON/LOST). Skips single-step validation and never regresses a lead. Idempotent.
+     */
+    void autoAdvance(UUID organizationId, UUID orgLeadId, LeadStage target, UUID actorUserId, String reason);
+
     NoteView addNote(UUID organizationId, UUID orgLeadId, String body, UUID authorUserId);
 
     List<NoteView> listNotes(UUID organizationId, UUID orgLeadId);

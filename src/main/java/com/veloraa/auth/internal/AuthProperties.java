@@ -16,7 +16,7 @@ public class AuthProperties {
     private Refresh refresh = new Refresh();
     private Google google = new Google();
     private String frontendRedirect = "http://localhost:5173/auth/callback";
-    private int signupBonusCredits = 20;
+    private int signupBonusCredits = 25;
     private Duration signupBonusTtl = Duration.ofDays(30);
     /** Emails promoted to platform ADMIN on sign-in (the operator/founder accounts). */
     private List<String> adminEmails = new ArrayList<>();

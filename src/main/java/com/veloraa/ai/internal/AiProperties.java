@@ -13,16 +13,15 @@ import java.util.List;
 @ConfigurationProperties(prefix = "veloraa.ai")
 public class AiProperties {
 
-    /** Failover order. Each AI call tries these in turn, skipping unconfigured ones. */
-    private List<String> order = List.of("gemini", "openai", "claude", "grok", "perplexity");
+    /** Failover order. Each AI call tries these in turn, skipping unconfigured ones.
+     *  Both providers are OpenAI-compatible; OpenRouter is primary (cheap open models),
+     *  Groq is the fast fallback. */
+    private List<String> order = List.of("openrouter", "groq");
     private Duration timeout = Duration.ofSeconds(45);
     private int maxOutputTokens = 2048;
 
-    private Provider gemini = provider("gemini-2.0-flash", "https://generativelanguage.googleapis.com/v1beta");
-    private Provider openai = provider("gpt-4o-mini", "https://api.openai.com/v1");
-    private Provider claude = provider("claude-3-5-haiku-latest", "https://api.anthropic.com/v1");
-    private Provider grok = provider("grok-2-latest", "https://api.x.ai/v1");
-    private Provider perplexity = provider("sonar", "https://api.perplexity.ai");
+    private Provider openrouter = provider("deepseek/deepseek-chat", "https://openrouter.ai/api/v1");
+    private Provider groq = provider("llama-3.3-70b-versatile", "https://api.groq.com/openai/v1");
 
     private static Provider provider(String model, String baseUrl) {
         Provider p = new Provider();
@@ -38,16 +37,10 @@ public class AiProperties {
     public int getMaxOutputTokens() { return maxOutputTokens; }
     public void setMaxOutputTokens(int maxOutputTokens) { this.maxOutputTokens = maxOutputTokens; }
 
-    public Provider getGemini() { return gemini; }
-    public void setGemini(Provider gemini) { this.gemini = gemini; }
-    public Provider getOpenai() { return openai; }
-    public void setOpenai(Provider openai) { this.openai = openai; }
-    public Provider getClaude() { return claude; }
-    public void setClaude(Provider claude) { this.claude = claude; }
-    public Provider getGrok() { return grok; }
-    public void setGrok(Provider grok) { this.grok = grok; }
-    public Provider getPerplexity() { return perplexity; }
-    public void setPerplexity(Provider perplexity) { this.perplexity = perplexity; }
+    public Provider getOpenrouter() { return openrouter; }
+    public void setOpenrouter(Provider openrouter) { this.openrouter = openrouter; }
+    public Provider getGroq() { return groq; }
+    public void setGroq(Provider groq) { this.groq = groq; }
 
     /** Per-provider credentials. A blank API key disables the provider. */
     public static class Provider {

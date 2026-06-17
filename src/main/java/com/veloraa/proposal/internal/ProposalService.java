@@ -4,7 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.veloraa.ai.api.GeminiClient;
 import com.veloraa.aicost.api.AiUsageFacade;
 import com.veloraa.credit.api.CreditFacade;
+import com.veloraa.crm.api.CrmFacade;
 import com.veloraa.discovery.api.DiscoveryFacade;
+import com.veloraa.discovery.api.LeadStage;
 import com.veloraa.discovery.api.LeadView;
 import com.veloraa.intelligence.api.AnalysisView;
 import com.veloraa.intelligence.api.IntelligenceFacade;
@@ -45,10 +47,11 @@ class ProposalService implements ProposalFacade {
     private final AiUsageFacade aiUsage;
     private final ObjectMapper objectMapper;
     private final ProposalRepository proposals;
+    private final CrmFacade crm;
 
     ProposalService(DiscoveryFacade discovery, IntelligenceFacade intelligence, CreditFacade credit,
                     GeminiClient gemini, AiUsageFacade aiUsage, ObjectMapper objectMapper,
-                    ProposalRepository proposals) {
+                    ProposalRepository proposals, CrmFacade crm) {
         this.discovery = discovery;
         this.intelligence = intelligence;
         this.credit = credit;
@@ -56,6 +59,7 @@ class ProposalService implements ProposalFacade {
         this.aiUsage = aiUsage;
         this.objectMapper = objectMapper;
         this.proposals = proposals;
+        this.crm = crm;
     }
 
     @Override
@@ -121,6 +125,8 @@ class ProposalService implements ProposalFacade {
         Proposal proposal = proposals.findByIdAndOrganizationId(proposalId, organizationId)
                 .orElseThrow(() -> AppException.notFound("Proposal not found: " + proposalId));
         proposal.share(UUID.randomUUID().toString().replace("-", ""));
+        // Seamless pipeline: sharing a proposal advances the lead to PROPOSAL_SENT.
+        crm.autoAdvance(organizationId, proposal.getOrgLeadId(), LeadStage.PROPOSAL_SENT, null, "proposal shared");
         return toView(proposal);
     }
 

@@ -86,6 +86,18 @@ class AdminService implements AdminFacade {
     }
 
     @Override
+    public int broadcast(String subject, String message, UUID actorUserId) {
+        if (message == null || message.isBlank()) {
+            throw AppException.validation("Broadcast message cannot be empty.");
+        }
+        List<UserDirectoryFacade.UserContact> contacts = users.allContacts();
+        for (UserDirectoryFacade.UserContact c : contacts) {
+            notifications.sendBroadcast(c.email(), c.name(), subject, message); // best-effort, never throws
+        }
+        return contacts.size();
+    }
+
+    @Override
     public AdminGeoView geoActivity() {
         return new AdminGeoView(discovery.leadGeoDistribution(300), users.userGeoDistribution(300));
     }
