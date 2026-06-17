@@ -60,7 +60,7 @@ veloraa:
       redirect-uri: ${GOOGLE_REDIRECT_URI:http://localhost:8081/api/v1/auth/google/callback}
     # Where the callback sends the browser after setting the refresh cookie.
     frontend-redirect: ${FRONTEND_REDIRECT:http://localhost:5173/auth/callback}
-    signup-bonus-credits: 25
+    signup-bonus-credits: 50
     signup-bonus-ttl: P30D
     # Comma-separated emails promoted to platform ADMIN on sign-in (operator accounts).
     admin-emails: ${ADMIN_EMAILS:}
