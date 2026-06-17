@@ -1,5 +1,6 @@
 package com.veloraa.subscription.api;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -29,4 +30,19 @@ public interface SubscriptionFacade {
 
     /** The plan catalog for the pricing UI. */
     List<PlanView> listPlans();
+
+    /** Public pricing payload: plans (with effective/admin-edited prices) + any active offer. */
+    PricingView pricing();
+
+    /** Admin: override a plan's price (USD cents) + monthly credits. */
+    void updatePlanConfig(String planCode, int priceUsdCents, int monthlyCredits, UUID actorUserId);
+
+    /** Admin: schedule a percentage offer (announced to all users when it starts). */
+    OfferView scheduleOffer(int percentOff, String label, Instant startsAt, Instant endsAt, UUID actorUserId);
+
+    /** Admin: all scheduled offers, newest first. */
+    List<OfferView> listOffers();
+
+    /** Admin: delete a scheduled offer. */
+    void cancelOffer(UUID offerId, UUID actorUserId);
 }

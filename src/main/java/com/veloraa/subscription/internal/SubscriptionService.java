@@ -1,10 +1,15 @@
 package com.veloraa.subscription.internal;
 
+import com.veloraa.auth.api.UserDirectoryFacade;
 import com.veloraa.credit.api.CreditFacade;
 import com.veloraa.credit.api.CreditSource;
+import com.veloraa.mail.api.NotificationFacade;
+import com.veloraa.shared.error.AppException;
 import com.veloraa.subscription.api.Feature;
+import com.veloraa.subscription.api.OfferView;
 import com.veloraa.subscription.api.Plan;
 import com.veloraa.subscription.api.PlanView;
+import com.veloraa.subscription.api.PricingView;
 import com.veloraa.subscription.api.SubscriptionFacade;
 import com.veloraa.subscription.api.SubscriptionView;
 import org.slf4j.Logger;
@@ -18,6 +23,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 @Service
 class SubscriptionService implements SubscriptionFacade {
@@ -27,14 +33,33 @@ class SubscriptionService implements SubscriptionFacade {
 
     private final SubscriptionRepository subscriptions;
     private final CreditFacade credit;
+    private final PlanConfigRepository planConfigs;
+    private final OfferRepository offers;
+    private final UserDirectoryFacade users;
+    private final NotificationFacade notifications;
 
     /** When false, every feature is entitled — lets tests exercise send/follow-up flows without a paid plan. */
     @Value("${veloraa.subscription.enforce-gates:true}")
     private boolean enforceGates;
 
-    SubscriptionService(SubscriptionRepository subscriptions, CreditFacade credit) {
+    SubscriptionService(SubscriptionRepository subscriptions, CreditFacade credit,
+                        PlanConfigRepository planConfigs, OfferRepository offers,
+                        UserDirectoryFacade users, NotificationFacade notifications) {
         this.subscriptions = subscriptions;
         this.credit = credit;
+        this.planConfigs = planConfigs;
+        this.offers = offers;
+        this.users = users;
+        this.notifications = notifications;
+    }
+
+    // ── effective price/credits (admin override or enum default) ──────────────────
+    private int effectiveCredits(Plan plan) {
+        return planConfigs.findById(plan.name()).map(PlanConfig::getMonthlyCredits).orElse(plan.monthlyCredits());
+    }
+
+    private int effectivePriceCents(Plan plan) {
+        return planConfigs.findById(plan.name()).map(PlanConfig::getPriceUsdCents).orElse(plan.monthlyPriceUsdCents());
     }
 
     /** Find the org's subscription, lazily creating a FREE one (no grant — the signup bonus covers month 1). */
@@ -101,11 +126,93 @@ class SubscriptionService implements SubscriptionFacade {
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<PlanView> listPlans() {
         return java.util.Arrays.stream(Plan.values())
-                .map(p -> new PlanView(p.name(), p.displayName(), p.monthlyPriceUsdCents(),
-                        p.monthlyCredits(), p.dailyAiCap(), p.seats(), featureNames(p)))
+                .map(p -> new PlanView(p.name(), p.displayName(), effectivePriceCents(p),
+                        effectiveCredits(p), p.dailyAiCap(), p.seats(), featureNames(p)))
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PricingView pricing() {
+        return new PricingView(listPlans(), activeOffer().orElse(null));
+    }
+
+    private java.util.Optional<OfferView> activeOffer() {
+        Instant now = Instant.now();
+        return offers.findFirstByStartsAtLessThanEqualAndEndsAtGreaterThanEqualOrderByPercentOffDesc(now, now)
+                .map(this::toOfferView);
+    }
+
+    @Override
+    @Transactional
+    public void updatePlanConfig(String planCode, int priceUsdCents, int monthlyCredits, UUID actorUserId) {
+        Plan plan = Plan.fromCode(planCode); // validates the code
+        if (priceUsdCents < 0 || monthlyCredits < 0) {
+            throw AppException.validation("Price and credits must be non-negative.");
+        }
+        planConfigs.findById(plan.name())
+                .ifPresentOrElse(
+                        cfg -> cfg.update(priceUsdCents, monthlyCredits),
+                        () -> planConfigs.save(new PlanConfig(plan.name(), priceUsdCents, monthlyCredits)));
+        log.info("Plan {} reconfigured (price {}c, {} credits) by {}", plan.name(), priceUsdCents, monthlyCredits, actorUserId);
+    }
+
+    @Override
+    @Transactional
+    public OfferView scheduleOffer(int percentOff, String label, Instant startsAt, Instant endsAt, UUID actorUserId) {
+        if (percentOff < 1 || percentOff > 90) {
+            throw AppException.validation("Offer percent must be between 1 and 90.");
+        }
+        if (startsAt == null || endsAt == null || !endsAt.isAfter(startsAt)) {
+            throw AppException.validation("Offer end must be after its start.");
+        }
+        Offer offer = offers.save(new Offer(percentOff, label, startsAt, endsAt));
+        log.info("Offer scheduled: {}% {}–{} by {}", percentOff, startsAt, endsAt, actorUserId);
+        return toOfferView(offer);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<OfferView> listOffers() {
+        return offers.findAllByOrderByStartsAtDesc().stream().map(this::toOfferView).toList();
+    }
+
+    @Override
+    @Transactional
+    public void cancelOffer(UUID offerId, UUID actorUserId) {
+        offers.deleteById(offerId);
+        log.info("Offer {} cancelled by {}", offerId, actorUserId);
+    }
+
+    /** Announce offers that have started but not yet been emailed out (called by the scheduler). */
+    @Transactional
+    public void notifyStartedOffers() {
+        Instant now = Instant.now();
+        for (Offer offer : offers.findByNotifiedFalseAndStartsAtLessThanEqual(now)) {
+            offer.markNotified();
+            if (offer.getEndsAt().isBefore(now)) {
+                continue; // already ended before we got to it — mark done, don't spam
+            }
+            String label = (offer.getLabel() == null || offer.getLabel().isBlank()) ? "Limited-time offer" : offer.getLabel();
+            String subject = offer.getPercentOff() + "% off ScoutSaaS — limited time";
+            String message = label + ": " + offer.getPercentOff() + "% off all ScoutSaaS plans, through "
+                    + offer.getEndsAt().toString().substring(0, 10) + ". Upgrade now to lock in the lower price.";
+            // Fan out off-thread; each send is best-effort and never throws.
+            var contacts = users.allContacts();
+            CompletableFuture.runAsync(() -> contacts.forEach(
+                    c -> notifications.sendBroadcast(c.email(), c.name(), subject, message)));
+            log.info("Announced offer {}% to {} users", offer.getPercentOff(), contacts.size());
+        }
+    }
+
+    private OfferView toOfferView(Offer o) {
+        Instant now = Instant.now();
+        boolean active = !o.getStartsAt().isAfter(now) && !o.getEndsAt().isBefore(now);
+        return new OfferView(o.getId().toString(), o.getPercentOff(), o.getLabel(),
+                o.getStartsAt(), o.getEndsAt(), active);
     }
 
     /** Renewal sweep: roll any ended period forward and grant the next allowance. Idempotent per period. */
@@ -124,11 +231,12 @@ class SubscriptionService implements SubscriptionFacade {
 
     /** Grant the plan's monthly credits for the subscription's current period (idempotent, expires at period end). */
     private void grantAllowance(Subscription sub, Plan plan) {
-        if (plan.monthlyCredits() <= 0) {
+        int credits = effectiveCredits(plan);
+        if (credits <= 0) {
             return;
         }
         String key = "sub:" + sub.getOrganizationId() + ":" + plan.name() + ":" + sub.getCurrentPeriodStart().getEpochSecond();
-        credit.grant(sub.getOrganizationId(), plan.monthlyCredits(), CreditSource.SUBSCRIPTION, null,
+        credit.grant(sub.getOrganizationId(), credits, CreditSource.SUBSCRIPTION, null,
                 sub.getCurrentPeriodEnd(), key);
     }
 

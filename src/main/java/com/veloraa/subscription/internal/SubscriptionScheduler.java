@@ -21,4 +21,10 @@ class SubscriptionScheduler {
     void renew() {
         subscriptions.renewDue();
     }
+
+    /** Announce offers the moment they start (checked every 5 minutes). */
+    @Scheduled(cron = "${veloraa.subscription.offer-cron:0 */5 * * * *}")
+    void announceOffers() {
+        subscriptions.notifyStartedOffers();
+    }
 }
