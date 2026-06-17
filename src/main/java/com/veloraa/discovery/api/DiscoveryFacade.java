@@ -20,10 +20,10 @@ public interface DiscoveryFacade {
     List<LeadView> listLeads(UUID organizationId, LeadStage stageFilter);
 
     /**
-     * A numbered page of the organization's leads, optionally filtered by pipeline
-     * stage and/or niche key. Backs the roster UI's "20 at a time" view.
+     * A numbered page of the organization's leads, narrowed by an optional {@link LeadFilter}
+     * (stage, niche, contact channels, city). Backs the roster UI's "20 at a time" view.
      */
-    LeadPage listLeads(UUID organizationId, LeadStage stageFilter, String nicheKey, int page, int size);
+    LeadPage listLeads(UUID organizationId, LeadFilter filter, int page, int size);
 
     /** Star/unstar a lead into the organization's Saved bucket (the wishlist). */
     void setSaved(UUID organizationId, UUID orgLeadId, boolean saved);
@@ -38,6 +38,12 @@ public interface DiscoveryFacade {
 
     /** Remove a lead from the org's roster (deletes the org_lead; cascades its analysis/outreach/etc.). */
     void removeLead(UUID organizationId, UUID orgLeadId);
+
+    /**
+     * Bulk-remove roster leads by scope (selected ids / all / all-unsaved). Returns the count
+     * removed. Each delete cascades the lead's analysis/outreach/notes/followups/proposals.
+     */
+    int removeLeads(UUID organizationId, LeadDeleteScope scope, Collection<UUID> orgLeadIds);
 
     /**
      * Persist a new pipeline stage on the org's lead. Transition legality is the

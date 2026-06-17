@@ -5,6 +5,8 @@ import com.veloraa.discovery.api.DiscoveryConfigView;
 import com.veloraa.discovery.api.DiscoveryFacade;
 import com.veloraa.discovery.api.DiscoveryRequest;
 import com.veloraa.discovery.api.DiscoverySummary;
+import com.veloraa.discovery.api.LeadDeleteScope;
+import com.veloraa.discovery.api.LeadFilter;
 import com.veloraa.discovery.api.LeadPage;
 import com.veloraa.discovery.api.LeadStage;
 import com.veloraa.discovery.api.LeadStats;
@@ -192,21 +194,26 @@ class DiscoveryService implements DiscoveryFacade {
 
     @Override
     @Transactional(readOnly = true)
-    public LeadPage listLeads(UUID organizationId, LeadStage stageFilter, String nicheKey, int page, int size) {
+    public LeadPage listLeads(UUID organizationId, LeadFilter filter, int page, int size) {
+        LeadFilter f = filter == null ? new LeadFilter(null, null, null, null, null, null) : filter;
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         int safePage = Math.max(page, 0);
         PageRequest pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt"));
 
-        Niche niche = (nicheKey == null || nicheKey.isBlank()) ? null : Niche.fromKey(nicheKey);
-        Page<OrgLead> orgLeadPage;
-        if (niche != null) {
-            // A niche maps to several OSM category values (e.g. BAR_PUB -> bar, pub).
-            Set<String> values = Niche.acceptedValues(EnumSet.of(niche)).stream()
-                    .map(v -> v.toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
-            orgLeadPage = orgLeads.findPageByCategories(organizationId, stageFilter, values, pageable);
-        } else {
-            orgLeadPage = orgLeads.findPage(organizationId, stageFilter, pageable);
-        }
+        // A niche maps to several OSM category values (e.g. BAR_PUB -> bar, pub). When no niche
+        // is chosen we pass a placeholder collection + the noCategoryFilter flag so the `in`
+        // clause stays valid SQL but matches everything.
+        Niche niche = (f.niche() == null || f.niche().isBlank()) ? null : Niche.fromKey(f.niche());
+        boolean noCategoryFilter = niche == null;
+        Set<String> categories = noCategoryFilter
+                ? Set.of(" ") // never-matching placeholder; ignored because noCategoryFilter=true
+                : Niche.acceptedValues(EnumSet.of(niche)).stream()
+                        .map(v -> v.toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
+        String city = (f.city() == null || f.city().isBlank()) ? null : f.city().trim().toLowerCase(Locale.ROOT);
+
+        Page<OrgLead> orgLeadPage = orgLeads.findPageFiltered(
+                organizationId, f.stage(), noCategoryFilter, categories, city,
+                f.hasEmail(), f.hasPhone(), f.hasWebsite(), pageable);
         List<LeadView> items = toViews(orgLeadPage.getContent());
         return LeadPage.of(items, safePage, safeSize, orgLeadPage.getTotalElements());
     }
@@ -217,6 +224,20 @@ class DiscoveryService implements DiscoveryFacade {
         OrgLead orgLead = orgLeads.findByIdAndOrganizationId(orgLeadId, organizationId)
                 .orElseThrow(() -> AppException.notFound("Lead not found: " + orgLeadId));
         orgLeads.delete(orgLead); // FK cascade removes its analysis / outreach / notes / followups / proposals
+    }
+
+    @Override
+    @Transactional
+    public int removeLeads(UUID organizationId, LeadDeleteScope scope, Collection<UUID> orgLeadIds) {
+        // All three paths issue a single bulk DELETE; the DB's ON DELETE CASCADE clears each
+        // lead's dependent analysis / outreach / notes / followups / proposals.
+        return switch (scope) {
+            case ALL -> orgLeads.deleteAllByOrganizationId(organizationId);
+            case UNSAVED -> orgLeads.deleteUnsavedByOrganizationId(organizationId);
+            case SELECTED -> (orgLeadIds == null || orgLeadIds.isEmpty())
+                    ? 0
+                    : orgLeads.deleteByOrganizationIdAndIdIn(organizationId, orgLeadIds);
+        };
     }
 
     @Override
