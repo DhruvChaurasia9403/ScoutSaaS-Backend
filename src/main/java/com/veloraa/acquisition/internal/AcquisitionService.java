@@ -195,7 +195,13 @@ class AcquisitionService implements AcquisitionFacade {
         message.markSent(sent.messageId(), sent.threadId(), lead.email(), actorUserId);
         contactPolicy.recordContact(lead.leadId(), organizationId);
         // Seamless pipeline: a sent outreach moves the lead out of NEW into CONTACTED.
-        crm.autoAdvance(organizationId, orgLeadId, LeadStage.CONTACTED, actorUserId, "outreach sent");
+        // Best-effort — the email is already physically sent, so a stage-bump hiccup must
+        // never roll back this @Transactional method (that would risk a duplicate send on retry).
+        try {
+            crm.autoAdvance(organizationId, orgLeadId, LeadStage.CONTACTED, actorUserId, "outreach sent");
+        } catch (RuntimeException e) {
+            log.warn("Pipeline auto-advance after send failed for org-lead {}: {}", orgLeadId, e.toString());
+        }
         return toView(message);
     }
 

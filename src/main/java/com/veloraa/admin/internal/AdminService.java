@@ -25,6 +25,7 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 /** Composes the operator console from org/user/credit/analytics facades — no direct table access. */
 @Service
@@ -91,9 +92,11 @@ class AdminService implements AdminFacade {
             throw AppException.validation("Broadcast message cannot be empty.");
         }
         List<UserDirectoryFacade.UserContact> contacts = users.allContacts();
-        for (UserDirectoryFacade.UserContact c : contacts) {
-            notifications.sendBroadcast(c.email(), c.name(), subject, message); // best-effort, never throws
-        }
+        // Fan the (blocking, per-recipient) sends out off the request thread so the API returns
+        // immediately; each sendBroadcast is best-effort and never throws. UserContact is a
+        // detached record, so it's safe to use off-thread.
+        CompletableFuture.runAsync(() -> contacts.forEach(
+                c -> notifications.sendBroadcast(c.email(), c.name(), subject, message)));
         return contacts.size();
     }
 

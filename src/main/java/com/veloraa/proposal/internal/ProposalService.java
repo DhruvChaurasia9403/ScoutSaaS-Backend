@@ -126,7 +126,13 @@ class ProposalService implements ProposalFacade {
                 .orElseThrow(() -> AppException.notFound("Proposal not found: " + proposalId));
         proposal.share(UUID.randomUUID().toString().replace("-", ""));
         // Seamless pipeline: sharing a proposal advances the lead to PROPOSAL_SENT.
-        crm.autoAdvance(organizationId, proposal.getOrgLeadId(), LeadStage.PROPOSAL_SENT, null, "proposal shared");
+        // Best-effort so a stage-bump failure never rolls back the share/token mint.
+        try {
+            crm.autoAdvance(organizationId, proposal.getOrgLeadId(), LeadStage.PROPOSAL_SENT, null, "proposal shared");
+        } catch (RuntimeException e) {
+            log.warn("Pipeline auto-advance after proposal share failed for org-lead {}: {}",
+                    proposal.getOrgLeadId(), e.toString());
+        }
         return toView(proposal);
     }
 
