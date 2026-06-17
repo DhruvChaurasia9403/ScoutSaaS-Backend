@@ -248,38 +248,47 @@ class AcquisitionService implements AcquisitionFacade {
                 .limit(3)
                 .map(s -> "- " + s)
                 .collect(Collectors.joining("\n"));
-        String signOff = (senderName == null || senderName.isBlank())
-                ? "Close with a simple, friendly sign-off."
-                : "Sign off as \"" + senderName + "\" on the final line (use this exact name).";
+        // Sender vs recipient must never be confused: the owner's name is unknown, so we greet
+        // generically and the SENDER's name appears only in the signature.
+        String nameRule = (senderName == null || senderName.isBlank())
+                ? "Open with a plain \"Hi\". End with a simple friendly sign-off (no name)."
+                : "You are writing AS \"" + senderName + "\" (the sender). The owner's name is UNKNOWN — open with a"
+                + " plain \"Hi\", NEVER address the owner by any name, and NEVER put your own name in the opening."
+                + " Your name \"" + senderName + "\" appears ONLY on the very last line, as the signature.";
+        // Only a low score is a credible hook; a high score shouldn't be spun as "room to grow".
+        int score = analysis.healthScore();
+        String scoreRule = (score > 0 && score < 60)
+                ? "You MAY mention once that their online presence scored " + score + "/100, framed as \"plenty of room to grow\", to spark curiosity."
+                : "Do NOT mention any score. Instead point to ONE concrete way they could win more customers.";
         return """
-                You are a friendly local-growth consultant reaching out to the OWNER of a small business.
-                The owner is NOT technical and does not care about websites in the abstract — they care
-                about getting more customers. Write a %s outreach message.
+                You are a friendly local-growth consultant messaging the OWNER of a small business. The owner
+                is NOT technical and only cares about getting more customers. Write a %s outreach message.
 
                 HARD RULES:
-                - NEVER use technical jargon. Do NOT mention meta descriptions, viewport, schema, HTTPS/SSL,
-                  "SEO", page weight, or HTML. Translate every point into plain customer/revenue language.
-                - Lead with what they GAIN (more customers finding them on Google, more trust, more
-                  calls/visits/orders) — never a list of what is "missing" or "wrong".
-                - Use the observations below only as soft, natural evidence — weave in at most two.
-                - You MAY reference their score of %d/100 once, framed as "room to grow", to spark curiosity.
-                - Warm, human, specific to a %s in %s. Do NOT open with "I hope this finds you well".
-                  No exclamation marks. No buzzwords (synergy, leverage, unlock, game-changer, supercharge).
-                %s
+                - %s
+                - NEVER use technical jargon (no meta descriptions, viewport, schema, HTTPS/SSL, "SEO", page
+                  weight, HTML). Translate everything into plain customer/revenue language.
+                - Lead with what they GAIN (more customers finding them, more trust, more calls/visits/orders),
+                  never a list of what is "missing" or "wrong".
+                - Weave in at most TWO of the observations below as natural evidence — do not list them.
+                - %s
+                - Warm, human, specific to a %s in %s. Do NOT open with "I hope this finds you well". No
+                  exclamation marks. No buzzwords (synergy, leverage, unlock, supercharge, game-changer).
                 %s
                 End with exactly ONE easy, low-friction question (offer to share what you found, or a quick chat).
 
                 BUSINESS: %s (%s in %s)
-                WHAT IT LIKELY MEANS FOR THEIR BUSINESS (plain-language evidence — already translated):
+                OBSERVATIONS (plain-language evidence, already translated — use sparingly):
                 %s
 
                 Return ONLY a JSON object: {"subject": "<subject line, or empty string for non-email>", "body": "<the message>"}
                 """
                 .formatted(
                         channel.name().toLowerCase(),
-                        analysis.healthScore(),
+                        nameRule,
+                        scoreRule,
                         nullToUnknown(lead.category()), nullToUnknown(lead.city()),
-                        lengthRule(channel), signOff,
+                        lengthRule(channel),
                         nullToUnknown(lead.name()), nullToUnknown(lead.category()), nullToUnknown(lead.city()),
                         impacts.isBlank()
                                 ? "- They are likely getting fewer customers online than they could be."
