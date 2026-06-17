@@ -34,6 +34,9 @@ public interface NotificationFacade {
     /** Tell a user their bulk auto-send finished. */
     void sendBulkComplete(String toEmail, String toName, int sent, int skipped, int failed);
 
+    /** Operator broadcast/announcement to one recipient (the admin console fans this out to all users). */
+    void sendBroadcast(String toEmail, String toName, String subject, String message);
+
     /** Receipt line items resolved by the billing module. */
     record Receipt(String packCode, int credits, long amountMinor, String currency, String paymentId) {
     }

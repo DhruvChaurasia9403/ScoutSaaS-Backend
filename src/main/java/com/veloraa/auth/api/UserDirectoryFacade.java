@@ -20,6 +20,9 @@ public interface UserDirectoryFacade {
     /** Total registered users (for platform stats). */
     long userCount();
 
+    /** Every registered user's contact (email + name) — for platform-wide operator broadcasts (admin use). */
+    List<UserContact> allContacts();
+
     /** Approximate user locations, bucketed for the admin globe (admin use; empty unless geoip enabled). */
     List<GeoBucket> userGeoDistribution(int limit);
 

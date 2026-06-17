@@ -123,6 +123,16 @@ class NotificationService implements NotificationFacade {
     }
 
     @Override
+    public void sendBroadcast(String toEmail, String toName, String subject, String message) {
+        String safeSubject = (subject == null || subject.isBlank()) ? "A note from " + BRAND : subject;
+        safeSend(toEmail, toName, safeSubject, () -> page(
+                escape(safeSubject) + greetingSuffix(toName),
+                "<div style=\"white-space:pre-wrap;font-size:15px;line-height:1.6;color:#c7cbe6\">"
+                        + escape(message) + "</div>"
+                        + button(properties.getAppBaseUrl(), "Open " + BRAND)));
+    }
+
+    @Override
     public void sendReferralReward(String toEmail, String toName, int credits) {
         safeSend(toEmail, toName, "You earned " + credits + " referral credits", () -> page(
                 "Thanks for sharing" + greetingSuffix(toName),

@@ -8,6 +8,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 
+import java.time.Instant;
 import java.util.UUID;
 
 /** An organization's private working copy of a {@link Lead}: pipeline state and ownership. */
@@ -24,6 +25,13 @@ public class OrgLead extends BaseEntity {
     @Enumerated(EnumType.STRING)
     @Column(name = "stage", nullable = false)
     private LeadStage stage = LeadStage.NEW;
+
+    /** Whether the org has starred this lead into its Saved bucket (the wishlist). */
+    @Column(name = "saved", nullable = false)
+    private boolean saved = false;
+
+    @Column(name = "saved_at")
+    private Instant savedAt;
 
     protected OrgLead() {
     }
@@ -48,5 +56,19 @@ public class OrgLead extends BaseEntity {
 
     public void changeStage(LeadStage stage) {
         this.stage = stage;
+    }
+
+    public boolean isSaved() {
+        return saved;
+    }
+
+    public Instant getSavedAt() {
+        return savedAt;
+    }
+
+    /** Star/unstar this lead; stamps {@code saved_at} on save, clears it on unsave. */
+    public void setSaved(boolean saved, Instant when) {
+        this.saved = saved;
+        this.savedAt = saved ? when : null;
     }
 }

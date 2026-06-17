@@ -15,12 +15,12 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
 import java.util.UUID;
 
 /** Org-scoped lead discovery and listing. Every action requires org membership. */
@@ -62,5 +62,31 @@ class DiscoveryController {
         orgAccess.require(orgId, principal.userId(), OrgRole.MEMBER);
         return discovery.getLead(orgId, orgLeadId)
                 .orElseThrow(() -> AppException.notFound("Lead not found: " + orgLeadId));
+    }
+
+    /** Star/unstar a lead into the org's Saved bucket; returns the updated lead. */
+    @PutMapping("/leads/{orgLeadId}/saved")
+    LeadView setSaved(@PathVariable UUID orgId,
+                      @PathVariable UUID orgLeadId,
+                      @RequestBody SavedRequest body,
+                      @AuthenticationPrincipal AuthPrincipal principal) {
+        orgAccess.require(orgId, principal.userId(), OrgRole.MEMBER);
+        discovery.setSaved(orgId, orgLeadId, body.saved());
+        return discovery.getLead(orgId, orgLeadId)
+                .orElseThrow(() -> AppException.notFound("Lead not found: " + orgLeadId));
+    }
+
+    /** The org's Saved bucket — a numbered page of starred leads, newest-saved first. */
+    @GetMapping("/saved-leads")
+    LeadPage savedLeads(@PathVariable UUID orgId,
+                        @RequestParam(defaultValue = "0") int page,
+                        @RequestParam(defaultValue = "20") int size,
+                        @AuthenticationPrincipal AuthPrincipal principal) {
+        orgAccess.require(orgId, principal.userId(), OrgRole.MEMBER);
+        return discovery.listSavedLeads(orgId, page, size);
+    }
+
+    /** Body for the star/unstar endpoint. */
+    record SavedRequest(boolean saved) {
     }
 }

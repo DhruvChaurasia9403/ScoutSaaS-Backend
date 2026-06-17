@@ -71,6 +71,36 @@ class CrmService implements CrmFacade {
     @Transactional
     public void recordReply(UUID organizationId, UUID orgLeadId, String summary) {
         activities.save(new CrmActivity(organizationId, orgLeadId, CrmActivityType.REPLY_RECEIVED, null, summary));
+        // A reply is a strong qualification signal — seamlessly advance the pipeline.
+        autoAdvance(organizationId, orgLeadId, LeadStage.QUALIFIED, null, "reply received");
+    }
+
+    /** Forward-only pipeline rank; LOST is terminal and lives outside this ladder. */
+    private static final List<LeadStage> ORDER = List.of(
+            LeadStage.NEW, LeadStage.CONTACTED, LeadStage.QUALIFIED, LeadStage.PROPOSAL_SENT, LeadStage.WON);
+
+    @Override
+    @Transactional
+    public void autoAdvance(UUID organizationId, UUID orgLeadId, LeadStage target, UUID actorUserId, String reason) {
+        LeadView lead = discovery.getLead(organizationId, orgLeadId).orElse(null);
+        if (lead == null) {
+            return;
+        }
+        LeadStage from = lead.stage();
+        if (from == LeadStage.WON || from == LeadStage.LOST) {
+            return; // terminal — never auto-move a closed lead
+        }
+        int cur = ORDER.indexOf(from), tgt = ORDER.indexOf(target);
+        if (tgt < 0 || tgt <= cur) {
+            return; // only ever move forward (idempotent / no regressions)
+        }
+        discovery.updateStage(organizationId, orgLeadId, target);
+        activities.save(new CrmActivity(organizationId, orgLeadId, CrmActivityType.STAGE_CHANGED, actorUserId,
+                "Auto: " + from + " -> " + target + (reason != null ? " (" + reason + ")" : "")));
+        // Entering QUALIFIED/WON ends any running cold sequence (mirrors changeStage).
+        if (target == LeadStage.QUALIFIED || target == LeadStage.WON) {
+            followups.cancelForLead(organizationId, orgLeadId, "stage:" + target);
+        }
     }
 
     @Override

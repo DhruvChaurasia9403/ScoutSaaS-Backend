@@ -5,29 +5,22 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Registers the OpenAI-compatible providers (OpenAI, xAI Grok, Perplexity), which all
- * share {@link OpenAiChatProvider} differing only by endpoint, key and model. Gemini and
- * Claude have their own component classes.
+ * Registers the OpenAI-compatible AI providers — OpenRouter (primary, cheap open models
+ * like DeepSeek) and Groq (fast fallback) — which share {@link OpenAiChatProvider},
+ * differing only by endpoint, key and model. Both support response_format json_object.
  */
 @Configuration
 class AiProvidersConfig {
 
     @Bean
-    AiProvider openAiProvider(AiProperties props, ObjectMapper objectMapper) {
-        return new OpenAiChatProvider("openai", "OpenAI", props.getOpenai(), true,
+    AiProvider openRouterProvider(AiProperties props, ObjectMapper objectMapper) {
+        return new OpenAiChatProvider("openrouter", "OpenRouter", props.getOpenrouter(), true,
                 props.getTimeout(), props.getMaxOutputTokens(), objectMapper);
     }
 
     @Bean
-    AiProvider grokProvider(AiProperties props, ObjectMapper objectMapper) {
-        return new OpenAiChatProvider("grok", "Grok", props.getGrok(), true,
-                props.getTimeout(), props.getMaxOutputTokens(), objectMapper);
-    }
-
-    @Bean
-    AiProvider perplexityProvider(AiProperties props, ObjectMapper objectMapper) {
-        // Perplexity's chat API rejects response_format json_object; rely on the prompt instead.
-        return new OpenAiChatProvider("perplexity", "Perplexity", props.getPerplexity(), false,
+    AiProvider groqProvider(AiProperties props, ObjectMapper objectMapper) {
+        return new OpenAiChatProvider("groq", "Groq", props.getGroq(), true,
                 props.getTimeout(), props.getMaxOutputTokens(), objectMapper);
     }
 }

@@ -15,5 +15,6 @@ public record LeadView(
         String email,
         String website,
         boolean hasWebsite,
-        LeadStage stage) {
+        LeadStage stage,
+        boolean saved) {
 }
