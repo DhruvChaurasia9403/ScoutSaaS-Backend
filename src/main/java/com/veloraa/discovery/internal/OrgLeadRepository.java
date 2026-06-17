@@ -4,6 +4,7 @@ import com.veloraa.discovery.api.LeadStage;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -13,7 +14,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-interface OrgLeadRepository extends JpaRepository<OrgLead, UUID> {
+interface OrgLeadRepository extends JpaRepository<OrgLead, UUID>, JpaSpecificationExecutor<OrgLead> {
 
     boolean existsByOrganizationIdAndLeadId(UUID organizationId, UUID leadId);
 
@@ -34,56 +35,9 @@ interface OrgLeadRepository extends JpaRepository<OrgLead, UUID> {
     /** The org's saved (starred) leads — the Saved bucket. Sort comes from the {@link Pageable}. */
     Page<OrgLead> findByOrganizationIdAndSavedIsTrue(UUID organizationId, Pageable pageable);
 
-    /**
-     * A page of the org's leads, narrowed by any combination of optional filters.
-     * Stage lives on the OrgLead; the niche category and the contact channels live on the
-     * shared Lead, so those are matched via an EXISTS against the pool — which keeps the
-     * result a clean OrgLead page. Every predicate is a no-op when its param is null:
-     * <ul>
-     *   <li>{@code noCategoryFilter=true} skips the category match ({@code categories} is then
-     *       a non-empty placeholder so the {@code in} clause stays valid SQL);</li>
-     *   <li>{@code hasEmail/hasPhone/hasWebsite} (nullable) match presence of a non-blank value;</li>
-     *   <li>{@code city} (nullable) is a case-insensitive exact match.</li>
-     * </ul>
-     * Sort comes from the {@link Pageable}.
-     */
-    @Query(value = "select ol from OrgLead ol where ol.organizationId = :org "
-            + "and (:stage is null or ol.stage = :stage) "
-            + "and exists (select 1 from Lead l where l.id = ol.leadId "
-            + "  and (:noCategoryFilter = true or lower(l.category) in :categories) "
-            + "  and (:city is null or lower(l.city) = :city) "
-            + "  and (:hasEmail is null "
-            + "       or (:hasEmail = true and l.email is not null and l.email <> '') "
-            + "       or (:hasEmail = false and (l.email is null or l.email = ''))) "
-            + "  and (:hasPhone is null "
-            + "       or (:hasPhone = true and l.phone is not null and l.phone <> '') "
-            + "       or (:hasPhone = false and (l.phone is null or l.phone = ''))) "
-            + "  and (:hasWebsite is null "
-            + "       or (:hasWebsite = true and l.website is not null and l.website <> '') "
-            + "       or (:hasWebsite = false and (l.website is null or l.website = ''))))",
-            countQuery = "select count(ol) from OrgLead ol where ol.organizationId = :org "
-            + "and (:stage is null or ol.stage = :stage) "
-            + "and exists (select 1 from Lead l where l.id = ol.leadId "
-            + "  and (:noCategoryFilter = true or lower(l.category) in :categories) "
-            + "  and (:city is null or lower(l.city) = :city) "
-            + "  and (:hasEmail is null "
-            + "       or (:hasEmail = true and l.email is not null and l.email <> '') "
-            + "       or (:hasEmail = false and (l.email is null or l.email = ''))) "
-            + "  and (:hasPhone is null "
-            + "       or (:hasPhone = true and l.phone is not null and l.phone <> '') "
-            + "       or (:hasPhone = false and (l.phone is null or l.phone = ''))) "
-            + "  and (:hasWebsite is null "
-            + "       or (:hasWebsite = true and l.website is not null and l.website <> '') "
-            + "       or (:hasWebsite = false and (l.website is null or l.website = ''))))")
-    Page<OrgLead> findPageFiltered(@Param("org") UUID organizationId,
-                                   @Param("stage") LeadStage stage,
-                                   @Param("noCategoryFilter") boolean noCategoryFilter,
-                                   @Param("categories") Collection<String> categories,
-                                   @Param("city") String city,
-                                   @Param("hasEmail") Boolean hasEmail,
-                                   @Param("hasPhone") Boolean hasPhone,
-                                   @Param("hasWebsite") Boolean hasWebsite,
-                                   Pageable pageable);
+    // Roster filtering (stage + niche category + contact channels + city) is built dynamically
+    // with the Criteria API in OrgLeadSpecifications, so only the predicates actually requested
+    // are emitted — no placeholder collections or all-null IN-clauses. See findAll(Specification, Pageable).
 
     /** Bulk-remove specific roster leads (DB FK cascade clears their analysis/outreach/notes/etc.). */
     @Modifying

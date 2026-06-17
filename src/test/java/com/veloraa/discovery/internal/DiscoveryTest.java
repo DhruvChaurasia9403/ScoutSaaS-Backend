@@ -5,6 +5,7 @@ import com.veloraa.credit.api.CreditSource;
 import com.veloraa.discovery.api.DiscoveryFacade;
 import com.veloraa.discovery.api.DiscoveryRequest;
 import com.veloraa.discovery.api.DiscoverySummary;
+import com.veloraa.discovery.api.LeadFilter;
 import com.veloraa.discovery.api.LeadPage;
 import com.veloraa.discovery.api.LeadView;
 import com.veloraa.shared.error.AppException;
@@ -219,9 +220,39 @@ class DiscoveryTest {
         assertThat(summary.addedToOrg()).isEqualTo(20); // results-per-run default
 
         // The roster paginates the capped set 20 at a time.
-        LeadPage firstPage = discovery.listLeads(org, (com.veloraa.discovery.api.LeadFilter) null, 0, 20);
+        LeadPage firstPage = discovery.listLeads(org, (LeadFilter) null, 0, 20);
         assertThat(firstPage.items()).hasSize(20);
         assertThat(firstPage.total()).isEqualTo(20);
         assertThat(firstPage.hasMore()).isFalse();
+    }
+
+    @Test
+    void listLeadsFiltersByContactChannelsNicheAndCity() {
+        // One restaurant with email + website; one with only a phone. Both are contactable.
+        DiscoveredBusiness withEmail = new DiscoveredBusiness(
+                "Emailco", "restaurant", "Country", null, "Metropolis", "1 Main St",
+                1.0, 2.0, "+1 555 0100", "hi@emailco.com", "https://emailco.com", Map.of());
+        when(source.search(any())).thenReturn(List.of(withEmail, business("Phoneco", null)));
+
+        UUID org = seedFundedOrg(50);
+        assertThat(discovery.discover(org, request()).addedToOrg()).isEqualTo(2);
+
+        // Contact-channel filters.
+        assertThat(page(org, new LeadFilter(null, null, true, null, null, null)))
+                .extracting(LeadView::name).containsExactly("Emailco");
+        assertThat(page(org, new LeadFilter(null, null, false, null, null, null)))
+                .extracting(LeadView::name).containsExactly("Phoneco");
+        assertThat(page(org, new LeadFilter(null, null, null, null, true, null)))
+                .extracting(LeadView::name).containsExactly("Emailco");
+        // City is matched case-insensitively.
+        assertThat(page(org, new LeadFilter(null, null, null, null, null, "metropolis"))).hasSize(2);
+        assertThat(page(org, new LeadFilter(null, null, null, null, null, "Nowhere"))).isEmpty();
+        // Niche maps to OSM categories: RESTAURANT covers both; CAFE matches neither.
+        assertThat(page(org, new LeadFilter(null, "RESTAURANT", null, null, null, null))).hasSize(2);
+        assertThat(page(org, new LeadFilter(null, "CAFE", null, null, null, null))).isEmpty();
+    }
+
+    private List<LeadView> page(UUID org, LeadFilter filter) {
+        return discovery.listLeads(org, filter, 0, 20).items();
     }
 }
