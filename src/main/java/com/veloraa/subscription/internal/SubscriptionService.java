@@ -84,6 +84,14 @@ class SubscriptionService implements SubscriptionFacade {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public String planCodeOf(UUID organizationId) {
+        return subscriptions.findByOrganizationId(organizationId)
+                .map(Subscription::getPlanCode)
+                .orElse(Plan.FREE.name());
+    }
+
+    @Override
     @Transactional
     public SubscriptionView view(UUID organizationId) {
         Subscription sub = ensure(organizationId);

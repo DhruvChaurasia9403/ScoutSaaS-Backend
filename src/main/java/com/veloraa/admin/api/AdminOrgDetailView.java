@@ -12,6 +12,7 @@ public record AdminOrgDetailView(
         boolean personal,
         String ownerEmail,
         int creditBalance,
+        String planCode,
         List<AdminMemberView> members,
         DashboardView dashboard) {
 }

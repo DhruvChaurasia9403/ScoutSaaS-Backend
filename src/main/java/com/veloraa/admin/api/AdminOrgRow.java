@@ -11,5 +11,6 @@ public record AdminOrgRow(
         String ownerEmail,
         long memberCount,
         Instant createdAt,
-        int creditBalance) {
+        int creditBalance,
+        String planCode) {
 }

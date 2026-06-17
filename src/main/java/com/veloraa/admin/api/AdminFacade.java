@@ -14,7 +14,11 @@ public interface AdminFacade {
 
     PlatformStatsView platformStats();
 
-    List<AdminOrgRow> listOrgs();
+    /**
+     * Org list for the console, newest first, capped for safety. When {@code query} is non-blank,
+     * filters to orgs whose name or owner email contains it (case-insensitive).
+     */
+    List<AdminOrgRow> listOrgs(String query);
 
     AdminOrgDetailView orgDetail(UUID organizationId);
 

@@ -60,13 +60,31 @@ class AdminTest {
         addMember(org, member, "MEMBER");
         credit.grant(org, 50, CreditSource.PURCHASE, null, far(), null);
 
-        AdminOrgRow row = admin.listOrgs().stream()
+        AdminOrgRow row = admin.listOrgs(null).stream()
                 .filter(r -> r.id().equals(org)).findFirst().orElseThrow();
 
         assertThat(row.ownerEmail()).isEqualTo("owner1@test.dev");
         assertThat(row.memberCount()).isEqualTo(2);
         assertThat(row.creditBalance()).isEqualTo(50);
         assertThat(row.personal()).isTrue();
+        assertThat(row.planCode()).isEqualTo("FREE");
+    }
+
+    @Test
+    void listOrgsFiltersByNameOrOwnerEmail() {
+        UUID alice = seedUser("alice@acme.dev");
+        UUID bob = seedUser("bob@globex.dev");
+        UUID acme = seedOrg("Acme Inc", alice);
+        UUID globex = seedOrg("Globex", bob);
+        addMember(acme, alice, "OWNER");
+        addMember(globex, bob, "OWNER");
+
+        // Match by org name.
+        assertThat(admin.listOrgs("acme")).extracting(AdminOrgRow::id).contains(acme).doesNotContain(globex);
+        // Match by owner email.
+        assertThat(admin.listOrgs("globex.dev")).extracting(AdminOrgRow::id).contains(globex).doesNotContain(acme);
+        // Blank query returns both.
+        assertThat(admin.listOrgs(null)).extracting(AdminOrgRow::id).contains(acme, globex);
     }
 
     @Test

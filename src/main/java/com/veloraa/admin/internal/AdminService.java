@@ -17,12 +17,14 @@ import com.veloraa.org.api.OrgMemberView;
 import com.veloraa.org.api.OrgRole;
 import com.veloraa.org.api.OrganizationView;
 import com.veloraa.shared.error.AppException;
+import com.veloraa.subscription.api.SubscriptionFacade;
 import com.veloraa.support.api.SupportFacade;
 import com.veloraa.support.api.TicketStatus;
 import com.veloraa.support.api.TicketView;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -31,6 +33,9 @@ import java.util.concurrent.CompletableFuture;
 @Service
 class AdminService implements AdminFacade {
 
+    /** Safety cap on rows returned to the console (and per-row enrichment work). */
+    private static final int MAX_ROWS = 200;
+
     private final OrgFacade orgs;
     private final UserDirectoryFacade users;
     private final CreditFacade credit;
@@ -38,9 +43,11 @@ class AdminService implements AdminFacade {
     private final NotificationFacade notifications;
     private final DiscoveryFacade discovery;
     private final SupportFacade support;
+    private final SubscriptionFacade subscriptions;
 
     AdminService(OrgFacade orgs, UserDirectoryFacade users, CreditFacade credit, AnalyticsFacade analytics,
-                 NotificationFacade notifications, DiscoveryFacade discovery, SupportFacade support) {
+                 NotificationFacade notifications, DiscoveryFacade discovery, SupportFacade support,
+                 SubscriptionFacade subscriptions) {
         this.orgs = orgs;
         this.users = users;
         this.credit = credit;
@@ -48,6 +55,7 @@ class AdminService implements AdminFacade {
         this.notifications = notifications;
         this.discovery = discovery;
         this.support = support;
+        this.subscriptions = subscriptions;
     }
 
     @Override
@@ -56,13 +64,27 @@ class AdminService implements AdminFacade {
     }
 
     @Override
-    public List<AdminOrgRow> listOrgs() {
+    public List<AdminOrgRow> listOrgs(String query) {
         List<OrgAdminView> all = orgs.listAllOrganizations();
+        // Resolve owner emails in one batch (so we can also match the query against them),
+        // then filter + cap BEFORE the per-org enrichment (credit balance + plan) so those
+        // O(N) facade calls only run for the rows we actually return.
         Map<UUID, String> ownerEmails = users.emailsByIds(all.stream().map(OrgAdminView::ownerId).toList());
+        String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+
         return all.stream()
+                .filter(org -> {
+                    if (q.isEmpty()) {
+                        return true;
+                    }
+                    String name = org.name() == null ? "" : org.name().toLowerCase(Locale.ROOT);
+                    String email = ownerEmails.getOrDefault(org.ownerId(), "").toLowerCase(Locale.ROOT);
+                    return name.contains(q) || email.contains(q);
+                })
+                .limit(MAX_ROWS)
                 .map(org -> new AdminOrgRow(org.id(), org.name(), org.personal(),
                         ownerEmails.getOrDefault(org.ownerId(), "—"), org.memberCount(),
-                        org.createdAt(), credit.balance(org.id())))
+                        org.createdAt(), credit.balance(org.id()), subscriptions.planCodeOf(org.id())))
                 .toList();
     }
 
@@ -83,7 +105,8 @@ class AdminService implements AdminFacade {
                 .orElse("—");
 
         return new AdminOrgDetailView(org.id(), org.name(), org.personal(), ownerEmail,
-                credit.balance(organizationId), memberViews, analytics.dashboard(organizationId));
+                credit.balance(organizationId), subscriptions.planCodeOf(organizationId),
+                memberViews, analytics.dashboard(organizationId));
     }
 
     @Override
