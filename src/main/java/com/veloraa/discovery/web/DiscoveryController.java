@@ -13,6 +13,7 @@ import com.veloraa.org.api.OrgAccessFacade;
 import com.veloraa.org.api.OrgRole;
 import com.veloraa.shared.error.AppException;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -32,6 +33,9 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/orgs/{orgId}")
 class DiscoveryController {
+
+    /** Hard ceiling on ids accepted by one bulk-delete (caps the SQL IN-list size). */
+    private static final int MAX_BULK_DELETE_IDS = 500;
 
     private final DiscoveryFacade discovery;
     private final OrgAccessFacade orgAccess;
@@ -101,7 +105,7 @@ class DiscoveryController {
      */
     @PostMapping("/leads/bulk-delete")
     Map<String, Integer> bulkDelete(@PathVariable UUID orgId,
-                                    @RequestBody BulkDeleteRequest body,
+                                    @Valid @RequestBody BulkDeleteRequest body,
                                     @AuthenticationPrincipal AuthPrincipal principal) {
         orgAccess.require(orgId, principal.userId(), OrgRole.MEMBER);
         LeadDeleteScope scope = body.scope() == null ? LeadDeleteScope.SELECTED : body.scope();
@@ -123,7 +127,12 @@ class DiscoveryController {
     record SavedRequest(boolean saved) {
     }
 
-    /** Body for the bulk-delete endpoint. {@code ids} is only read when {@code scope=SELECTED}. */
-    record BulkDeleteRequest(LeadDeleteScope scope, List<UUID> ids) {
+    /**
+     * Body for the bulk-delete endpoint. {@code ids} is only read when {@code scope=SELECTED};
+     * it is hard-capped so a request can't fan a single SQL DELETE out to an unbounded IN-list.
+     */
+    record BulkDeleteRequest(LeadDeleteScope scope,
+                             @Size(max = MAX_BULK_DELETE_IDS, message = "Select at most " + MAX_BULK_DELETE_IDS + " leads at once.")
+                             List<UUID> ids) {
     }
 }

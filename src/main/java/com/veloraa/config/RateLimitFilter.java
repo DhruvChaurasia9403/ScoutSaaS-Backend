@@ -20,24 +20,37 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * A coarse per-client request cap (fixed one-minute window) that runs before the
- * security chain. A blunt DoS / abuse guard; generous enough to be invisible to
- * real users. In-memory and per-instance (swap to a shared store like Redis when
- * we run multiple instances).
+ * Per-client request caps (fixed one-minute window) that run before the security chain.
+ * Two buckets keyed by the trusted client IP (see {@link ClientIpResolver}):
+ * <ul>
+ *   <li>a coarse global cap on everything (a blunt DoS / abuse guard), and</li>
+ *   <li>a much tighter cap on the unauthenticated auth endpoints (login / register /
+ *       password reset / verification) to blunt credential-stuffing and enumeration,
+ *       on top of the per-account lockout.</li>
+ * </ul>
+ * In-memory and per-instance (swap to a shared store like Redis when we run multiple
+ * instances). The client key is the proxy-verified IP, never a raw X-Forwarded-For value.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class RateLimitFilter extends OncePerRequestFilter {
 
     private static final int MAX_TRACKED_CLIENTS = 50_000;
+    private static final String AUTH_PATH_PREFIX = "/api/v1/auth/";
 
     private final int requestsPerMinute;
+    private final int authRequestsPerMinute;
+    private final ClientIpResolver clientIp;
     private final ObjectMapper objectMapper;
     private final ConcurrentHashMap<String, Window> windows = new ConcurrentHashMap<>();
 
     RateLimitFilter(@Value("${veloraa.ratelimit.requests-per-minute:120}") int requestsPerMinute,
+                    @Value("${veloraa.ratelimit.auth-requests-per-minute:20}") int authRequestsPerMinute,
+                    ClientIpResolver clientIp,
                     ObjectMapper objectMapper) {
         this.requestsPerMinute = requestsPerMinute;
+        this.authRequestsPerMinute = authRequestsPerMinute;
+        this.clientIp = clientIp;
         this.objectMapper = objectMapper;
     }
 
@@ -49,27 +62,38 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (windows.size() > MAX_TRACKED_CLIENTS) {
             windows.clear(); // crude memory bound; fine until there's a shared store
         }
-        Window window = windows.compute(clientKey(request), (key, existing) -> {
-            if (existing == null || existing.minute != minute) {
-                return new Window(minute, new AtomicInteger(1));
-            }
-            existing.count.incrementAndGet();
-            return existing;
-        });
+        String ip = clientIp.resolve(request);
+        boolean authSensitive = isAuthSensitive(request);
 
-        if (window.count.get() > requestsPerMinute) {
+        // Auth endpoints get their own stricter bucket (distinct key) AND still count toward
+        // the global cap, so a flood of login attempts trips the tight limit first.
+        if (authSensitive && over(minute, "auth:" + ip, authRequestsPerMinute)) {
+            writeTooManyRequests(response);
+            return;
+        }
+        if (over(minute, ip, requestsPerMinute)) {
             writeTooManyRequests(response);
             return;
         }
         filterChain.doFilter(request, response);
     }
 
-    private static String clientKey(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
+    /** Increment this minute's counter for {@code key} and report whether it exceeds {@code limit}. */
+    private boolean over(long minute, String key, int limit) {
+        Window window = windows.compute(key, (k, existing) -> {
+            if (existing == null || existing.minute != minute) {
+                return new Window(minute, new AtomicInteger(1));
+            }
+            existing.count.incrementAndGet();
+            return existing;
+        });
+        return window.count.get() > limit;
+    }
+
+    private static boolean isAuthSensitive(HttpServletRequest request) {
+        return "POST".equalsIgnoreCase(request.getMethod())
+                && request.getRequestURI() != null
+                && request.getRequestURI().startsWith(AUTH_PATH_PREFIX);
     }
 
     private void writeTooManyRequests(HttpServletResponse response) throws IOException {

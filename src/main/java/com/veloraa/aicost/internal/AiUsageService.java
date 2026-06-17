@@ -3,6 +3,7 @@ package com.veloraa.aicost.internal;
 import com.veloraa.aicost.api.AiUsageFacade;
 import com.veloraa.shared.error.AppException;
 import com.veloraa.shared.error.ErrorCode;
+import com.veloraa.subscription.api.SubscriptionFacade;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,19 +17,28 @@ class AiUsageService implements AiUsageFacade {
 
     private final AiUsageRepository usage;
     private final AiUsageProperties properties;
+    private final SubscriptionFacade subscriptions;
 
-    AiUsageService(AiUsageRepository usage, AiUsageProperties properties) {
+    AiUsageService(AiUsageRepository usage, AiUsageProperties properties, SubscriptionFacade subscriptions) {
         this.usage = usage;
         this.properties = properties;
+        this.subscriptions = subscriptions;
     }
 
     @Override
     public void enforceDailyLimit(UUID organizationId) {
-        if (countToday(organizationId) >= properties.getDailyLimit()) {
+        int cap = dailyCap(organizationId);
+        if (countToday(organizationId) >= cap) {
             throw new AppException(ErrorCode.RATE_LIMITED,
-                    "Daily AI limit (" + properties.getDailyLimit()
-                            + ") reached for this organization; it resets at 00:00 UTC.");
+                    "Daily AI limit (" + cap
+                            + ") reached for this plan; it resets at 00:00 UTC. Upgrade for a higher cap.");
         }
+    }
+
+    /** The org's per-day AI-action cap from its plan, with the configured global as a fallback. */
+    private int dailyCap(UUID organizationId) {
+        int planCap = subscriptions.dailyAiCap(organizationId);
+        return planCap > 0 ? planCap : properties.getDailyLimit();
     }
 
     @Override

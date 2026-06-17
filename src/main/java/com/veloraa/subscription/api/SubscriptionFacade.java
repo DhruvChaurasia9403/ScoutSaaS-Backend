@@ -13,6 +13,13 @@ public interface SubscriptionFacade {
     /** The org's current plan (lazily creates a FREE subscription if none exists). */
     Plan plan(UUID organizationId);
 
+    /**
+     * The org's current plan code, READ-ONLY: returns the stored plan or {@code "FREE"} when the
+     * org has no subscription row yet, WITHOUT creating one. For admin listings that must not
+     * have the side effect of materialising a FREE subscription for every org they touch.
+     */
+    String planCodeOf(UUID organizationId);
+
     /** The org's subscription state for the UI. */
     SubscriptionView view(UUID organizationId);
 

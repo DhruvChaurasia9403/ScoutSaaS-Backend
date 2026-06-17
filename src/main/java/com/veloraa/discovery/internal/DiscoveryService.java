@@ -11,7 +11,6 @@ import com.veloraa.discovery.api.LeadPage;
 import com.veloraa.discovery.api.LeadStage;
 import com.veloraa.discovery.api.LeadStats;
 import com.veloraa.discovery.api.LeadView;
-import com.veloraa.discovery.api.Niche;
 import com.veloraa.shared.error.AppException;
 import com.veloraa.shared.geo.GeoBucket;
 import org.slf4j.Logger;
@@ -24,13 +23,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
 import java.util.EnumMap;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
@@ -200,20 +197,9 @@ class DiscoveryService implements DiscoveryFacade {
         int safePage = Math.max(page, 0);
         PageRequest pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt"));
 
-        // A niche maps to several OSM category values (e.g. BAR_PUB -> bar, pub). When no niche
-        // is chosen we pass a placeholder collection + the noCategoryFilter flag so the `in`
-        // clause stays valid SQL but matches everything.
-        Niche niche = (f.niche() == null || f.niche().isBlank()) ? null : Niche.fromKey(f.niche());
-        boolean noCategoryFilter = niche == null;
-        Set<String> categories = noCategoryFilter
-                ? Set.of(" ") // never-matching placeholder; ignored because noCategoryFilter=true
-                : Niche.acceptedValues(EnumSet.of(niche)).stream()
-                        .map(v -> v.toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
-        String city = (f.city() == null || f.city().isBlank()) ? null : f.city().trim().toLowerCase(Locale.ROOT);
-
-        Page<OrgLead> orgLeadPage = orgLeads.findPageFiltered(
-                organizationId, f.stage(), noCategoryFilter, categories, city,
-                f.hasEmail(), f.hasPhone(), f.hasWebsite(), pageable);
+        // Dynamic Criteria query — only the requested filters emit predicates (see OrgLeadSpecifications),
+        // so the common no-filter path binds nothing fragile.
+        Page<OrgLead> orgLeadPage = orgLeads.findAll(OrgLeadSpecifications.forFilter(organizationId, f), pageable);
         List<LeadView> items = toViews(orgLeadPage.getContent());
         return LeadPage.of(items, safePage, safeSize, orgLeadPage.getTotalElements());
     }
