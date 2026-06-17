@@ -72,9 +72,24 @@ public class BulkSendService {
     // ---- API (called by the controller) ---------------------------------------
 
     public BulkPreview preview(UUID organizationId, UUID userId, com.veloraa.discovery.api.LeadStage stage) {
-        int eligible = eligibleLeadIds(organizationId, stage).size();
-        return new BulkPreview(eligible, eligible * properties.getCreditsPerLead(),
-                gmail.status(userId).connected(), credit.balance(organizationId));
+        Set<UUID> contacted = contactedLeadIds(organizationId);
+        int eligible = 0;
+        int withoutEmail = 0;
+        int alreadyEmailed = 0;
+        for (LeadView lead : discovery.listLeads(organizationId, stage)) {
+            if (lead.email() == null || lead.email().isBlank()) {
+                withoutEmail++;
+            } else if (contacted.contains(lead.orgLeadId())) {
+                alreadyEmailed++;
+            } else {
+                eligible++;
+            }
+        }
+        // We never send more than the batch ceiling in one job; reflect that in the estimate.
+        int sendable = Math.min(eligible, properties.getMaxBatch());
+        return new BulkPreview(sendable, sendable * properties.getCreditsPerLead(),
+                gmail.status(userId).connected(), credit.balance(organizationId),
+                withoutEmail, alreadyEmailed);
     }
 
     public BulkJobView start(UUID organizationId, UUID userId, boolean notify, com.veloraa.discovery.api.LeadStage stage) {
@@ -102,18 +117,28 @@ public class BulkSendService {
         return store.cancel(organizationId, jobId);
     }
 
-    /** Contactable (has email), not-yet-contacted org leads (optionally a single stage), capped at the max batch. */
+    /** Contactable (has email), not-yet-emailed org leads (optionally a single stage), capped at the max batch. */
     private List<UUID> eligibleLeadIds(UUID organizationId, com.veloraa.discovery.api.LeadStage stage) {
-        Set<UUID> contacted = new HashSet<>();
-        for (InboxThreadView thread : acquisition.listInbox(organizationId)) {
-            contacted.add(thread.orgLeadId());
-        }
+        Set<UUID> contacted = contactedLeadIds(organizationId);
         return discovery.listLeads(organizationId, stage).stream()
                 .filter(lead -> lead.email() != null && !lead.email().isBlank())
                 .map(LeadView::orgLeadId)
                 .filter(id -> !contacted.contains(id))
                 .limit(properties.getMaxBatch())
                 .toList();
+    }
+
+    /**
+     * Org-lead ids that already have an outreach thread (= we've emailed them before).
+     * NB: this is the real "contacted" signal — distinct from a lead being parked in the
+     * CONTACTED pipeline column, which a user can set by hand without an email ever going out.
+     */
+    private Set<UUID> contactedLeadIds(UUID organizationId) {
+        Set<UUID> contacted = new HashSet<>();
+        for (InboxThreadView thread : acquisition.listInbox(organizationId)) {
+            contacted.add(thread.orgLeadId());
+        }
+        return contacted;
     }
 
     // ---- worker ---------------------------------------------------------------

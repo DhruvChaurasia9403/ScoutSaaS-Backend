@@ -4,6 +4,8 @@ import com.veloraa.auth.api.AuthPrincipal;
 import com.veloraa.discovery.api.DiscoveryFacade;
 import com.veloraa.discovery.api.DiscoveryRequest;
 import com.veloraa.discovery.api.DiscoverySummary;
+import com.veloraa.discovery.api.LeadDeleteScope;
+import com.veloraa.discovery.api.LeadFilter;
 import com.veloraa.discovery.api.LeadPage;
 import com.veloraa.discovery.api.LeadStage;
 import com.veloraa.discovery.api.LeadView;
@@ -22,6 +24,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** Org-scoped lead discovery and listing. Every action requires org membership. */
@@ -49,11 +53,16 @@ class DiscoveryController {
     LeadPage leads(@PathVariable UUID orgId,
                    @RequestParam(required = false) LeadStage stage,
                    @RequestParam(required = false) String niche,
+                   @RequestParam(required = false) Boolean hasEmail,
+                   @RequestParam(required = false) Boolean hasPhone,
+                   @RequestParam(required = false) Boolean hasWebsite,
+                   @RequestParam(required = false) String city,
                    @RequestParam(defaultValue = "0") int page,
                    @RequestParam(defaultValue = "20") int size,
                    @AuthenticationPrincipal AuthPrincipal principal) {
         orgAccess.require(orgId, principal.userId(), OrgRole.MEMBER);
-        return discovery.listLeads(orgId, stage, niche, page, size);
+        LeadFilter filter = new LeadFilter(stage, niche, hasEmail, hasPhone, hasWebsite, city);
+        return discovery.listLeads(orgId, filter, page, size);
     }
 
     @GetMapping("/leads/{orgLeadId}")
@@ -86,6 +95,20 @@ class DiscoveryController {
         discovery.removeLead(orgId, orgLeadId);
     }
 
+    /**
+     * Bulk-remove roster leads: {@code scope} = SELECTED (with {@code ids}), ALL, or UNSAVED.
+     * Returns {@code {removed: n}} for the toast. Membership-gated like every roster action.
+     */
+    @PostMapping("/leads/bulk-delete")
+    Map<String, Integer> bulkDelete(@PathVariable UUID orgId,
+                                    @RequestBody BulkDeleteRequest body,
+                                    @AuthenticationPrincipal AuthPrincipal principal) {
+        orgAccess.require(orgId, principal.userId(), OrgRole.MEMBER);
+        LeadDeleteScope scope = body.scope() == null ? LeadDeleteScope.SELECTED : body.scope();
+        int removed = discovery.removeLeads(orgId, scope, body.ids());
+        return Map.of("removed", removed);
+    }
+
     /** The org's Saved bucket — a numbered page of starred leads, newest-saved first. */
     @GetMapping("/saved-leads")
     LeadPage savedLeads(@PathVariable UUID orgId,
@@ -98,5 +121,9 @@ class DiscoveryController {
 
     /** Body for the star/unstar endpoint. */
     record SavedRequest(boolean saved) {
+    }
+
+    /** Body for the bulk-delete endpoint. {@code ids} is only read when {@code scope=SELECTED}. */
+    record BulkDeleteRequest(LeadDeleteScope scope, List<UUID> ids) {
     }
 }

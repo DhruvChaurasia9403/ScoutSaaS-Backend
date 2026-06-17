@@ -219,7 +219,7 @@ class DiscoveryTest {
         assertThat(summary.addedToOrg()).isEqualTo(20); // results-per-run default
 
         // The roster paginates the capped set 20 at a time.
-        LeadPage firstPage = discovery.listLeads(org, null, null, 0, 20);
+        LeadPage firstPage = discovery.listLeads(org, (com.veloraa.discovery.api.LeadFilter) null, 0, 20);
         assertThat(firstPage.items()).hasSize(20);
         assertThat(firstPage.total()).isEqualTo(20);
         assertThat(firstPage.hasMore()).isFalse();
