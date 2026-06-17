@@ -239,32 +239,90 @@ class AcquisitionService implements AcquisitionFacade {
 
     private static String buildPrompt(OutreachChannel channel, LeadView lead, AnalysisView analysis,
                                       String senderName) {
-        String gaps = analysis.gaps() == null ? "" : analysis.gaps().stream()
-                .limit(3).map(g -> "- " + g.text()).collect(Collectors.joining("\n"));
+        // Translate raw technical findings into plain business consequences BEFORE the LLM sees them,
+        // so the message sells outcomes (more customers / trust / visibility), not HTML problems.
+        String impacts = analysis.gaps() == null ? "" : analysis.gaps().stream()
+                .map(g -> businessImpact(g.text()))
+                .filter(s -> !s.isBlank())
+                .distinct()
+                .limit(3)
+                .map(s -> "- " + s)
+                .collect(Collectors.joining("\n"));
         String signOff = (senderName == null || senderName.isBlank())
-                ? "Close with a simple, professional sign-off."
-                : "Sign off as \"" + senderName + "\" on the final signature line (use this exact name).";
+                ? "Close with a simple, friendly sign-off."
+                : "Sign off as \"" + senderName + "\" on the final line (use this exact name).";
         return """
-                You are an experienced software engineer who personally reviewed this business's web
-                presence. Write a %s outreach message to them. Reference 2-3 CONCRETE findings from the
-                audit below. Explain what is missing, why it costs them business, and what you would build.
-                Rules: plain, professional tone; no marketing superlatives; do NOT open with "I hope this
-                finds you well"; no exclamation marks. %s End with exactly one low-friction question. %s
+                You are a friendly local-growth consultant reaching out to the OWNER of a small business.
+                The owner is NOT technical and does not care about websites in the abstract — they care
+                about getting more customers. Write a %s outreach message.
 
-                BUSINESS: %s | %s | %s
-                AUDIT SUMMARY: %s
-                DIGITAL HEALTH: %d/100
-                KEY GAPS:
+                HARD RULES:
+                - NEVER use technical jargon. Do NOT mention meta descriptions, viewport, schema, HTTPS/SSL,
+                  "SEO", page weight, or HTML. Translate every point into plain customer/revenue language.
+                - Lead with what they GAIN (more customers finding them on Google, more trust, more
+                  calls/visits/orders) — never a list of what is "missing" or "wrong".
+                - Use the observations below only as soft, natural evidence — weave in at most two.
+                - You MAY reference their score of %d/100 once, framed as "room to grow", to spark curiosity.
+                - Warm, human, specific to a %s in %s. Do NOT open with "I hope this finds you well".
+                  No exclamation marks. No buzzwords (synergy, leverage, unlock, game-changer, supercharge).
+                %s
+                %s
+                End with exactly ONE easy, low-friction question (offer to share what you found, or a quick chat).
+
+                BUSINESS: %s (%s in %s)
+                WHAT IT LIKELY MEANS FOR THEIR BUSINESS (plain-language evidence — already translated):
                 %s
 
                 Return ONLY a JSON object: {"subject": "<subject line, or empty string for non-email>", "body": "<the message>"}
                 """
                 .formatted(
-                        channel.name().toLowerCase(), lengthRule(channel), signOff,
-                        nullToUnknown(lead.name()), nullToUnknown(lead.category()), nullToUnknown(lead.city()),
-                        analysis.summary() == null ? "(none)" : analysis.summary(),
+                        channel.name().toLowerCase(),
                         analysis.healthScore(),
-                        gaps.isBlank() ? "- (no specific gaps recorded)" : gaps);
+                        nullToUnknown(lead.category()), nullToUnknown(lead.city()),
+                        lengthRule(channel), signOff,
+                        nullToUnknown(lead.name()), nullToUnknown(lead.category()), nullToUnknown(lead.city()),
+                        impacts.isBlank()
+                                ? "- They are likely getting fewer customers online than they could be."
+                                : impacts);
+    }
+
+    /**
+     * Map a raw technical audit finding to a plain-language business consequence for a NON-technical
+     * owner. This is the deterministic "fact -> business impact" layer: it keeps outreach focused on
+     * outcomes (and uses fewer tokens) instead of asking the LLM to interpret jargon.
+     */
+    private static String businessImpact(String finding) {
+        String f = finding == null ? "" : finding.toLowerCase();
+        if (f.contains("mobile") || f.contains("viewport") || f.contains("responsive")) {
+            return "the site is hard to use on phones — and most people look up local businesses on their"
+                    + " phone, so potential customers may be leaving before they reach you";
+        }
+        if (f.contains("http") || f.contains("ssl") || f.contains("secure") || f.contains("certificate")) {
+            return "visitors' browsers can warn that the site is \"not secure\", which scares people away and chips at trust";
+        }
+        if (f.contains("schema") || f.contains("structured")) {
+            return "Google can't show key details (hours, location, ratings) right in search results, so you stand out less than nearby competitors";
+        }
+        if (f.contains("meta") || f.contains("title") || f.contains("seo") || f.contains("description") || f.contains("keyword")) {
+            return "you're harder to find on Google when people nearby search for a business like yours";
+        }
+        if (f.contains("social") || f.contains("instagram") || f.contains("facebook")) {
+            return "there are few signs the business is active and trusted, which makes new visitors hesitate to reach out";
+        }
+        if (f.contains("speed") || f.contains("slow") || f.contains("weight") || f.contains("load") || f.contains("performance")) {
+            return "the site is slow to open, and visitors tend to give up before it even loads";
+        }
+        if (f.contains("no website") || f.contains("missing website") || f.contains("website not") || f.contains("no web")) {
+            return "there's no real web presence, so people searching online find competitors instead of you";
+        }
+        if (f.contains("cta") || f.contains("call to action") || f.contains("contact") || f.contains("booking") || f.contains("phone")) {
+            return "it's not obvious how to call, message, or book you, so interested visitors slip away";
+        }
+        if (f.contains("review") || f.contains("testimonial") || f.contains("trust")) {
+            return "new visitors don't immediately see proof that others trust you, which lowers enquiries";
+        }
+        // Generic fallback — still a consequence, never a technical term.
+        return "this makes it harder to turn online visitors into paying customers";
     }
 
     private static String lengthRule(OutreachChannel channel) {
