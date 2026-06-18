@@ -16,6 +16,9 @@ public interface DiscoveryFacade {
     /** Discovery economics (search cost, page size) for the UI. */
     DiscoveryConfigView config();
 
+    /** Total discovered businesses in the global pool (public social-proof stat). */
+    long totalBusinesses();
+
     /** The organization's leads, optionally filtered by pipeline stage (unpaged - internal/MCP use). */
     List<LeadView> listLeads(UUID organizationId, LeadStage stageFilter);
 
