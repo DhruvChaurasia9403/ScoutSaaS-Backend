@@ -182,6 +182,12 @@ class DiscoveryService implements DiscoveryFacade {
 
     @Override
     @Transactional(readOnly = true)
+    public long totalBusinesses() {
+        return leads.count();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<LeadView> listLeads(UUID organizationId, LeadStage stageFilter) {
         List<OrgLead> orgLeadList = stageFilter == null
                 ? orgLeads.findByOrganizationIdOrderByCreatedAtDesc(organizationId)

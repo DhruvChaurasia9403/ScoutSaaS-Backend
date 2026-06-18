@@ -58,6 +58,8 @@ class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/p/*").permitAll()
                         // Public pricing catalog + active offer (the marketing landing page).
                         .requestMatchers(HttpMethod.GET, "/api/v1/subscription/plans").permitAll()
+                        // Public social-proof counters (businesses discovered) for the landing.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/stats").permitAll()
                         // MCP server self-authenticates via a PAT in the Authorization header.
                         .requestMatchers(HttpMethod.POST, "/api/v1/mcp").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/token/refresh", "/api/v1/auth/logout").permitAll()

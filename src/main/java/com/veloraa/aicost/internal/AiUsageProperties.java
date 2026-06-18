@@ -6,8 +6,13 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "veloraa.aicost")
 public class AiUsageProperties {
 
-    /** Max billable AI operations per org per UTC day. */
-    private int dailyLimit = 200;
+    /**
+     * Platform-wide safety ceiling on billable AI operations per org per UTC day. The real
+     * per-org limit is the plan's {@code dailyAiCap}; this is only a backstop (and a test knob)
+     * applied as {@code min(planCap, dailyLimit)}, so it's set far above the top plan's cap and
+     * never lowers a paid plan in practice.
+     */
+    private int dailyLimit = 100_000;
 
     public int getDailyLimit() {
         return dailyLimit;
