@@ -35,10 +35,15 @@ class AiUsageService implements AiUsageFacade {
         }
     }
 
-    /** The org's per-day AI-action cap from its plan, with the configured global as a fallback. */
+    /**
+     * The org's per-day AI-action cap: the plan's cap, bounded by the platform safety ceiling
+     * ({@code veloraa.aicost.daily-limit}). The ceiling defaults far above any plan, so in
+     * practice the plan cap wins; it only bites as a backstop (or when a test lowers it).
+     */
     private int dailyCap(UUID organizationId) {
         int planCap = subscriptions.dailyAiCap(organizationId);
-        return planCap > 0 ? planCap : properties.getDailyLimit();
+        int ceiling = properties.getDailyLimit();
+        return planCap > 0 ? Math.min(planCap, ceiling) : ceiling;
     }
 
     @Override
