@@ -75,6 +75,32 @@ class OrgService implements OrgFacade, OrgAccessFacade {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public long memberCount(UUID organizationId) {
+        return members.countByOrganizationId(organizationId);
+    }
+
+    @Override
+    @Transactional
+    public void addMember(UUID organizationId, UUID userId, OrgRole role) {
+        if (members.findByOrganizationIdAndUserId(organizationId, userId).isPresent()) {
+            return; // already a member — idempotent
+        }
+        members.save(new OrganizationMember(organizationId, userId, role));
+    }
+
+    @Override
+    @Transactional
+    public void removeMember(UUID organizationId, UUID userId) {
+        OrganizationMember member = members.findByOrganizationIdAndUserId(organizationId, userId)
+                .orElseThrow(() -> AppException.notFound("That person isn't a member of this organization."));
+        if (member.getOrgRole() == OrgRole.OWNER) {
+            throw AppException.conflict("The owner can't be removed from their organization.");
+        }
+        members.delete(member);
+    }
+
+    @Override
     public Optional<OrgRole> roleOf(UUID organizationId, UUID userId) {
         return members.findByOrganizationIdAndUserId(organizationId, userId).map(OrganizationMember::getOrgRole);
     }

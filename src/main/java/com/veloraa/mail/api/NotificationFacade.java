@@ -34,6 +34,9 @@ public interface NotificationFacade {
     /** Tell a user their bulk auto-send finished. */
     void sendBulkComplete(String toEmail, String toName, int sent, int skipped, int failed);
 
+    /** Invite someone to join an organization — link carries the raw invite token. */
+    void sendTeamInvite(String toEmail, String inviterName, String orgName, String rawToken);
+
     /**
      * Remind a user that their plan renews soon (a few days out): their monthly credit
      * allowance resets, and unused credits don't roll over.

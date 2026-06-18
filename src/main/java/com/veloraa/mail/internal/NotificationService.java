@@ -146,6 +146,19 @@ class NotificationService implements NotificationFacade {
     }
 
     @Override
+    public void sendTeamInvite(String toEmail, String inviterName, String orgName, String rawToken) {
+        String link = link("/accept-invite", rawToken);
+        String who = (inviterName == null || inviterName.isBlank()) ? "A teammate" : escape(firstName(inviterName));
+        safeSend(toEmail, null, "You've been invited to " + escape(orgName) + " on " + BRAND, () -> page(
+                "You're invited to join " + escape(orgName),
+                "<p>" + who + " invited you to collaborate in <strong>" + escape(orgName) + "</strong> on " + BRAND
+                        + ".</p><p>Accept the invite to join the workspace — sign in (or create your account with this "
+                        + "email) and you'll be added automatically. This invite expires in 7 days.</p>"
+                        + button(link, "Accept invitation")
+                        + fallbackLink(link)));
+    }
+
+    @Override
     public void sendReferralReward(String toEmail, String toName, int credits) {
         safeSend(toEmail, toName, "You earned " + credits + " referral credits", () -> page(
                 "Thanks for sharing" + greetingSuffix(toName),

@@ -20,4 +20,13 @@ public interface OrgFacade {
 
     /** Members of an organization and their roles (platform admin). */
     List<OrgMemberView> membersOf(UUID organizationId);
+
+    /** How many members the organization currently has (drives seat-limit checks). */
+    long memberCount(UUID organizationId);
+
+    /** Add a user to an org in a role (idempotent: a no-op if already a member). Authz is the caller's job. */
+    void addMember(UUID organizationId, UUID userId, OrgRole role);
+
+    /** Remove a user from an org. Refuses to remove the OWNER. Authz is the caller's job. */
+    void removeMember(UUID organizationId, UUID userId);
 }
