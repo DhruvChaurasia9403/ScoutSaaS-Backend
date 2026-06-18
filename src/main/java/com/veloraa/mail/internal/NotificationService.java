@@ -123,6 +123,19 @@ class NotificationService implements NotificationFacade {
     }
 
     @Override
+    public void sendRenewalReminder(String toEmail, String toName, String planName, int daysLeft,
+                                    String renewsOn, int creditsLeft) {
+        String days = daysLeft <= 1 ? "tomorrow" : "in " + daysLeft + " days";
+        safeSend(toEmail, toName, "Your " + BRAND + " credits renew " + days, () -> page(
+                "Your plan renews " + days + greetingSuffix(toName),
+                "<p>Your <strong>" + escape(planName) + "</strong> plan renews on <strong>" + escape(renewsOn)
+                        + "</strong>, when your monthly credit allowance resets.</p>"
+                        + "<p>You still have <strong>" + creditsLeft + " credits</strong> this cycle — unused credits "
+                        + "don't roll over, so it's a good time to run a few more searches or send outreach.</p>"
+                        + button(properties.getAppBaseUrl(), "Use your credits")));
+    }
+
+    @Override
     public void sendBroadcast(String toEmail, String toName, String subject, String message) {
         String safeSubject = (subject == null || subject.isBlank()) ? "A note from " + BRAND : subject;
         safeSend(toEmail, toName, safeSubject, () -> page(

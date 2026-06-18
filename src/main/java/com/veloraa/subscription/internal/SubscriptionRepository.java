@@ -13,4 +13,7 @@ interface SubscriptionRepository extends JpaRepository<Subscription, UUID> {
 
     /** Subscriptions whose period has ended — due for renewal (the monthly sweep). */
     List<Subscription> findByCurrentPeriodEndBefore(Instant cutoff);
+
+    /** Not-yet-reminded subscriptions whose period ends within the reminder window [from, to]. */
+    List<Subscription> findByRenewalRemindedFalseAndCurrentPeriodEndBetween(Instant from, Instant to);
 }
