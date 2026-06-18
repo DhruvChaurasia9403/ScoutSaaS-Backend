@@ -148,6 +148,11 @@ veloraa:
     daily-limit: ${AI_DAILY_LIMIT:200}
   ratelimit:
     requests-per-minute: ${RATELIMIT_RPM:120}
+  turnstile:
+    # Cloudflare Turnstile bot protection on signup/login. Off until a secret is set;
+    # set TURNSTILE_ENABLED=true + TURNSTILE_SECRET (and the SPA's VITE_TURNSTILE_SITE_KEY) in prod.
+    enabled: ${TURNSTILE_ENABLED:false}
+    secret: ${TURNSTILE_SECRET:}
   cors:
     # Comma-separated allowed frontend origins. In prod set CORS_ORIGINS to your SPA URL.
     allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:5174,http://localhost:3000}
