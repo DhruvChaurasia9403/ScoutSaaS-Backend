@@ -147,6 +147,29 @@ class TeamService implements TeamFacade {
 
     @Override
     @Transactional
+    public TeamView renameWorkspace(UUID organizationId, UUID actorUserId, String name) {
+        orgAccess.require(organizationId, actorUserId, OrgRole.ADMIN);
+        orgs.rename(organizationId, name);
+        return view(organizationId);
+    }
+
+    @Override
+    @Transactional
+    public TeamView changeRole(UUID organizationId, UUID actorUserId, UUID targetUserId, String roleName) {
+        orgAccess.require(organizationId, actorUserId, OrgRole.OWNER); // only the owner reshapes roles
+        orgs.changeMemberRole(organizationId, targetUserId, parseInviteRole(roleName)); // MEMBER or ADMIN only
+        return view(organizationId);
+    }
+
+    @Override
+    @Transactional
+    public void leave(UUID organizationId, UUID userId) {
+        // Self-service: anyone can remove themselves; removeMember refuses the OWNER.
+        orgs.removeMember(organizationId, userId);
+    }
+
+    @Override
+    @Transactional
     public AcceptInviteView accept(String rawToken, UUID userId, String userEmail) {
         if (rawToken == null || !rawToken.startsWith(TOKEN_PREFIX)) {
             throw AppException.notFound("This invitation link is invalid.");

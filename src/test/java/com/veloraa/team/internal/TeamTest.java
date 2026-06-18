@@ -92,6 +92,33 @@ class TeamTest {
                 .isInstanceOfSatisfying(AppException.class, e -> assertThat(e.code()).isEqualTo(ErrorCode.FORBIDDEN));
     }
 
+    @Test
+    void renameRoleChangeAndLeave() {
+        UUID owner = seedUser("owner@test.dev");
+        UUID org = seedProOrg(owner);
+        UUID member = seedUser("member@test.dev");
+        // Bring a member in via invite + accept.
+        team.invite(org, owner, "member@test.dev", "MEMBER");
+        team.accept(capturedInviteToken(), member, "member@test.dev");
+
+        // Rename the workspace.
+        TeamView renamed = team.renameWorkspace(org, owner, "Acme Studio");
+        assertThat(renamed.members()).hasSize(2);
+
+        // Owner promotes the member to ADMIN.
+        TeamView promoted = team.changeRole(org, owner, member, "ADMIN");
+        assertThat(promoted.members())
+                .filteredOn(m -> m.userId().equals(member)).singleElement()
+                .satisfies(m -> assertThat(m.role()).isEqualTo("ADMIN"));
+
+        // The member leaves the org themselves.
+        team.leave(org, member);
+        assertThat(team.view(org).members()).hasSize(1);
+
+        // The owner cannot leave their own org.
+        assertThatThrownBy(() -> team.leave(org, owner)).isInstanceOf(AppException.class);
+    }
+
     // ---- helpers ----
 
     private String capturedInviteToken() {

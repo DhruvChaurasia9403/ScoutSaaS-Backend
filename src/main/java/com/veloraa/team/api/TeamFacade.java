@@ -20,6 +20,15 @@ public interface TeamFacade {
     /** Remove a member from the org (never the owner). ADMIN+. */
     TeamView removeMember(UUID organizationId, UUID actorUserId, UUID targetUserId);
 
+    /** Rename the workspace. ADMIN+. */
+    TeamView renameWorkspace(UUID organizationId, UUID actorUserId, String name);
+
+    /** Change a member's role between MEMBER and ADMIN (never the owner). OWNER only. */
+    TeamView changeRole(UUID organizationId, UUID actorUserId, UUID targetUserId, String role);
+
+    /** The signed-in user leaves the org themselves (the owner can't leave their own org). */
+    void leave(UUID organizationId, UUID userId);
+
     /** Accept an invite as the signed-in user (token from the email link). */
     AcceptInviteView accept(String rawToken, UUID userId, String userEmail);
 }

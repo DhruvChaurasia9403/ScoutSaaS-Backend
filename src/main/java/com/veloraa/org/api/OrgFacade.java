@@ -29,4 +29,10 @@ public interface OrgFacade {
 
     /** Remove a user from an org. Refuses to remove the OWNER. Authz is the caller's job. */
     void removeMember(UUID organizationId, UUID userId);
+
+    /** Rename an organization (the display name). Authz is the caller's job. */
+    void rename(UUID organizationId, String name);
+
+    /** Change a member's role (never the OWNER's). Authz is the caller's job. */
+    void changeMemberRole(UUID organizationId, UUID userId, OrgRole role);
 }

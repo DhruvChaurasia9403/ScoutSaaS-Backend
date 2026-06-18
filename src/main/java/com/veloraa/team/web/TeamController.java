@@ -10,6 +10,7 @@ import jakarta.validation.constraints.NotBlank;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -58,6 +59,23 @@ class TeamController {
         return team.removeMember(orgId, principal.userId(), userId);
     }
 
+    @PatchMapping("/orgs/{orgId}/workspace")
+    TeamView rename(@PathVariable UUID orgId, @RequestBody RenameRequest body,
+                    @AuthenticationPrincipal AuthPrincipal principal) {
+        return team.renameWorkspace(orgId, principal.userId(), body.name());
+    }
+
+    @PatchMapping("/orgs/{orgId}/team/members/{userId}/role")
+    TeamView changeRole(@PathVariable UUID orgId, @PathVariable UUID userId,
+                        @RequestBody RoleRequest body, @AuthenticationPrincipal AuthPrincipal principal) {
+        return team.changeRole(orgId, principal.userId(), userId, body.role());
+    }
+
+    @PostMapping("/orgs/{orgId}/team/leave")
+    void leave(@PathVariable UUID orgId, @AuthenticationPrincipal AuthPrincipal principal) {
+        team.leave(orgId, principal.userId());
+    }
+
     /** Accept an invite as the signed-in user (token from the email link). */
     @PostMapping("/team/invites/accept")
     AcceptInviteView accept(@RequestBody AcceptRequest body, @AuthenticationPrincipal AuthPrincipal principal) {
@@ -68,5 +86,11 @@ class TeamController {
     }
 
     record AcceptRequest(@NotBlank String token) {
+    }
+
+    record RenameRequest(@NotBlank String name) {
+    }
+
+    record RoleRequest(@NotBlank String role) {
     }
 }
