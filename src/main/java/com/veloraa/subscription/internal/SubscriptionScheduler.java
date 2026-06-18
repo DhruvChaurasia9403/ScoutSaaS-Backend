@@ -27,4 +27,10 @@ class SubscriptionScheduler {
     void announceOffers() {
         subscriptions.notifyStartedOffers();
     }
+
+    /** Remind orgs whose plan renews in ~3 days that their credits reset (once daily, 09:00 UTC). */
+    @Scheduled(cron = "${veloraa.subscription.reminder-cron:0 0 9 * * *}")
+    void remindExpiringSoon() {
+        subscriptions.remindExpiringSoon();
+    }
 }

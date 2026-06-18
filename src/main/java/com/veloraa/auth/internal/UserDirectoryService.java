@@ -44,6 +44,16 @@ class UserDirectoryService implements UserDirectoryFacade {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<UUID> findIdByEmail(String email) {
+        if (email == null || email.isBlank()) {
+            return Optional.empty();
+        }
+        // Emails are stored normalised (trim + lowercase) at registration.
+        return users.findByEmail(email.trim().toLowerCase(java.util.Locale.ROOT)).map(User::getId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public long userCount() {
         return users.count();
     }

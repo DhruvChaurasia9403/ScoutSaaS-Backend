@@ -4,6 +4,9 @@ import com.veloraa.auth.api.UserDirectoryFacade;
 import com.veloraa.credit.api.CreditFacade;
 import com.veloraa.credit.api.CreditSource;
 import com.veloraa.mail.api.NotificationFacade;
+import com.veloraa.org.api.OrgFacade;
+import com.veloraa.org.api.OrgMemberView;
+import com.veloraa.org.api.OrgRole;
 import com.veloraa.shared.error.AppException;
 import com.veloraa.subscription.api.Feature;
 import com.veloraa.subscription.api.OfferView;
@@ -31,12 +34,16 @@ class SubscriptionService implements SubscriptionFacade {
     private static final Logger log = LoggerFactory.getLogger(SubscriptionService.class);
     private static final long PERIOD_DAYS = 30;
 
+    /** How many days before a period ends we send the "renews soon" reminder. */
+    private static final long REMINDER_LEAD_DAYS = 3;
+
     private final SubscriptionRepository subscriptions;
     private final CreditFacade credit;
     private final PlanConfigRepository planConfigs;
     private final OfferRepository offers;
     private final UserDirectoryFacade users;
     private final NotificationFacade notifications;
+    private final OrgFacade orgs;
 
     /** When false, every feature is entitled — lets tests exercise send/follow-up flows without a paid plan. */
     @Value("${veloraa.subscription.enforce-gates:true}")
@@ -44,13 +51,14 @@ class SubscriptionService implements SubscriptionFacade {
 
     SubscriptionService(SubscriptionRepository subscriptions, CreditFacade credit,
                         PlanConfigRepository planConfigs, OfferRepository offers,
-                        UserDirectoryFacade users, NotificationFacade notifications) {
+                        UserDirectoryFacade users, NotificationFacade notifications, OrgFacade orgs) {
         this.subscriptions = subscriptions;
         this.credit = credit;
         this.planConfigs = planConfigs;
         this.offers = offers;
         this.users = users;
         this.notifications = notifications;
+        this.orgs = orgs;
     }
 
     // ── effective price/credits (admin override or enum default) ──────────────────
@@ -227,6 +235,35 @@ class SubscriptionService implements SubscriptionFacade {
         boolean active = !o.getStartsAt().isAfter(now) && !o.getEndsAt().isBefore(now);
         return new OfferView(o.getId().toString(), o.getPercentOff(), o.getLabel(),
                 o.getStartsAt(), o.getEndsAt(), active);
+    }
+
+    /**
+     * Daily sweep: email each org's owner once, ~3 days before its period ends, that the plan
+     * renews soon and unused credits reset. Idempotent per period via {@code renewalReminded}.
+     */
+    @Transactional
+    public int remindExpiringSoon() {
+        Instant now = Instant.now();
+        Instant windowEnd = now.plus(REMINDER_LEAD_DAYS, ChronoUnit.DAYS);
+        List<Subscription> soon = subscriptions.findByRenewalRemindedFalseAndCurrentPeriodEndBetween(now, windowEnd);
+        for (Subscription sub : soon) {
+            sub.markRenewalReminded(); // mark first so a transient mail failure can't re-spam
+            Plan plan = Plan.fromCode(sub.getPlanCode());
+            int balance = credit.balance(sub.getOrganizationId());
+            int daysLeft = (int) Math.max(1, ChronoUnit.DAYS.between(now, sub.getCurrentPeriodEnd()));
+            String renewsOn = sub.getCurrentPeriodEnd().toString().substring(0, 10);
+            orgs.membersOf(sub.getOrganizationId()).stream()
+                    .filter(member -> member.role() == OrgRole.OWNER)
+                    .findFirst()
+                    .map(OrgMemberView::userId)
+                    .flatMap(users::findContact)
+                    .ifPresent(owner -> notifications.sendRenewalReminder(
+                            owner.email(), owner.name(), plan.displayName(), daysLeft, renewsOn, balance));
+        }
+        if (!soon.isEmpty()) {
+            log.info("Sent {} renewal reminder(s)", soon.size());
+        }
+        return soon.size();
     }
 
     /** Renewal sweep: roll any ended period forward and grant the next allowance. Idempotent per period. */

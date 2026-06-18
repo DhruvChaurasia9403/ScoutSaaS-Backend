@@ -123,6 +123,19 @@ class NotificationService implements NotificationFacade {
     }
 
     @Override
+    public void sendRenewalReminder(String toEmail, String toName, String planName, int daysLeft,
+                                    String renewsOn, int creditsLeft) {
+        String days = daysLeft <= 1 ? "tomorrow" : "in " + daysLeft + " days";
+        safeSend(toEmail, toName, "Your " + BRAND + " credits renew " + days, () -> page(
+                "Your plan renews " + days + greetingSuffix(toName),
+                "<p>Your <strong>" + escape(planName) + "</strong> plan renews on <strong>" + escape(renewsOn)
+                        + "</strong>, when your monthly credit allowance resets.</p>"
+                        + "<p>You still have <strong>" + creditsLeft + " credits</strong> this cycle — unused credits "
+                        + "don't roll over, so it's a good time to run a few more searches or send outreach.</p>"
+                        + button(properties.getAppBaseUrl(), "Use your credits")));
+    }
+
+    @Override
     public void sendBroadcast(String toEmail, String toName, String subject, String message) {
         String safeSubject = (subject == null || subject.isBlank()) ? "A note from " + BRAND : subject;
         safeSend(toEmail, toName, safeSubject, () -> page(
@@ -130,6 +143,19 @@ class NotificationService implements NotificationFacade {
                 "<div style=\"white-space:pre-wrap;font-size:15px;line-height:1.6;color:#c7cbe6\">"
                         + escape(message) + "</div>"
                         + button(properties.getAppBaseUrl(), "Open " + BRAND)));
+    }
+
+    @Override
+    public void sendTeamInvite(String toEmail, String inviterName, String orgName, String rawToken) {
+        String link = link("/accept-invite", rawToken);
+        String who = (inviterName == null || inviterName.isBlank()) ? "A teammate" : escape(firstName(inviterName));
+        safeSend(toEmail, null, "You've been invited to " + escape(orgName) + " on " + BRAND, () -> page(
+                "You're invited to join " + escape(orgName),
+                "<p>" + who + " invited you to collaborate in <strong>" + escape(orgName) + "</strong> on " + BRAND
+                        + ".</p><p>Accept the invite to join the workspace — sign in (or create your account with this "
+                        + "email) and you'll be added automatically. This invite expires in 7 days.</p>"
+                        + button(link, "Accept invitation")
+                        + fallbackLink(link)));
     }
 
     @Override

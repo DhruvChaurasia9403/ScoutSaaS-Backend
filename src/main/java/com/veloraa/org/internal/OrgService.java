@@ -75,6 +75,58 @@ class OrgService implements OrgFacade, OrgAccessFacade {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public long memberCount(UUID organizationId) {
+        return members.countByOrganizationId(organizationId);
+    }
+
+    @Override
+    @Transactional
+    public void addMember(UUID organizationId, UUID userId, OrgRole role) {
+        if (members.findByOrganizationIdAndUserId(organizationId, userId).isPresent()) {
+            return; // already a member — idempotent
+        }
+        members.save(new OrganizationMember(organizationId, userId, role));
+    }
+
+    @Override
+    @Transactional
+    public void removeMember(UUID organizationId, UUID userId) {
+        OrganizationMember member = members.findByOrganizationIdAndUserId(organizationId, userId)
+                .orElseThrow(() -> AppException.notFound("That person isn't a member of this organization."));
+        if (member.getOrgRole() == OrgRole.OWNER) {
+            throw AppException.conflict("The owner can't be removed from their organization.");
+        }
+        members.delete(member);
+    }
+
+    @Override
+    @Transactional
+    public void rename(UUID organizationId, String name) {
+        String trimmed = name == null ? "" : name.trim();
+        if (trimmed.isBlank()) {
+            throw AppException.validation("Workspace name can't be empty.");
+        }
+        if (trimmed.length() > 80) {
+            trimmed = trimmed.substring(0, 80);
+        }
+        Organization org = organizations.findById(organizationId)
+                .orElseThrow(() -> AppException.notFound("Organization not found."));
+        org.rename(trimmed);
+    }
+
+    @Override
+    @Transactional
+    public void changeMemberRole(UUID organizationId, UUID userId, OrgRole role) {
+        OrganizationMember member = members.findByOrganizationIdAndUserId(organizationId, userId)
+                .orElseThrow(() -> AppException.notFound("That person isn't a member of this organization."));
+        if (member.getOrgRole() == OrgRole.OWNER) {
+            throw AppException.conflict("The owner's role can't be changed.");
+        }
+        member.changeRole(role);
+    }
+
+    @Override
     public Optional<OrgRole> roleOf(UUID organizationId, UUID userId) {
         return members.findByOrganizationIdAndUserId(organizationId, userId).map(OrganizationMember::getOrgRole);
     }

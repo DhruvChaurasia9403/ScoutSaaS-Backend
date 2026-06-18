@@ -56,7 +56,7 @@ class BillingTest {
     void reset() {
         jdbc.execute("TRUNCATE TABLE users CASCADE"); // cascades orgs -> payments + credit lots
         when(razorpay.createOrder(anyLong(), anyString(), anyString(), any()))
-                .thenReturn(new RazorpayClient.RazorpayOrder(ORDER_ID, 99900L, "INR"));
+                .thenReturn(new RazorpayClient.RazorpayOrder(ORDER_ID, 2000L, "USD"));
     }
 
     @Test
@@ -66,8 +66,8 @@ class BillingTest {
         assertThat(packs).anySatisfy(p -> {
             assertThat(p.code()).isEqualTo("STARTER_200");
             assertThat(p.credits()).isEqualTo(200);
-            assertThat(p.amountMinor()).isEqualTo(99900L);
-            assertThat(p.currency()).isEqualTo("INR");
+            assertThat(p.amountMinor()).isEqualTo(2000L);
+            assertThat(p.currency()).isEqualTo("USD");
         });
     }
 
@@ -79,7 +79,7 @@ class BillingTest {
 
         assertThat(order.orderId()).isEqualTo(ORDER_ID);
         assertThat(order.credits()).isEqualTo(200);
-        assertThat(order.amountMinor()).isEqualTo(99900L);
+        assertThat(order.amountMinor()).isEqualTo(2000L);
         assertThat(order.keyId()).isEqualTo("rzp_test_key");
         assertThat(paymentStatus(ORDER_ID)).isEqualTo("CREATED");
         assertThat(credit.balance(orgId)).isZero(); // nothing granted until paid

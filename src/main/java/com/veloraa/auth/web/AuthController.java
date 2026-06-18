@@ -50,15 +50,18 @@ class AuthController {
     private final UserGeoService userGeo;
     private final AuthProperties properties;
     private final com.veloraa.config.ClientIpResolver clientIpResolver;
+    private final com.veloraa.config.TurnstileService turnstile;
     private final SecureRandom random = new SecureRandom();
 
     AuthController(AuthService authService, PasswordAuthService passwordAuth, UserGeoService userGeo,
-                   AuthProperties properties, com.veloraa.config.ClientIpResolver clientIpResolver) {
+                   AuthProperties properties, com.veloraa.config.ClientIpResolver clientIpResolver,
+                   com.veloraa.config.TurnstileService turnstile) {
         this.authService = authService;
         this.passwordAuth = passwordAuth;
         this.userGeo = userGeo;
         this.properties = properties;
         this.clientIpResolver = clientIpResolver;
+        this.turnstile = turnstile;
     }
 
     @GetMapping("/google")
@@ -145,7 +148,8 @@ class AuthController {
             new MessageResponse("If that email can be used, we've sent a message with the next steps.");
 
     @PostMapping("/register")
-    ResponseEntity<MessageResponse> register(@Valid @RequestBody RegisterRequest body) {
+    ResponseEntity<MessageResponse> register(@Valid @RequestBody RegisterRequest body, HttpServletRequest request) {
+        requireHuman(body.turnstileToken(), request);
         passwordAuth.register(body.email(), body.name(), body.password());
         return ResponseEntity.accepted().body(GENERIC); // generic: never reveal whether the email existed
     }
@@ -162,7 +166,8 @@ class AuthController {
     }
 
     @PostMapping("/login")
-    ResponseEntity<TokenResponse> login(@Valid @RequestBody LoginRequest body) {
+    ResponseEntity<TokenResponse> login(@Valid @RequestBody LoginRequest body, HttpServletRequest request) {
+        requireHuman(body.turnstileToken(), request);
         return withSession(passwordAuth.login(body.email(), body.password()));
     }
 
@@ -184,6 +189,13 @@ class AuthController {
     }
 
     // ---- helpers --------------------------------------------------------------
+
+    /** Reject the request unless the Turnstile token checks out (a no-op when Turnstile is unconfigured). */
+    private void requireHuman(String turnstileToken, HttpServletRequest request) {
+        if (!turnstile.verify(turnstileToken, clientIpResolver.resolve(request))) {
+            throw AppException.validation("Couldn't verify you're human. Please complete the challenge and try again.");
+        }
+    }
 
     /** Set the rotated refresh cookie and return the access token (used by all auto-login endpoints). */
     private ResponseEntity<TokenResponse> withSession(AuthService.TokenPair tokens) {
@@ -234,10 +246,11 @@ class AuthController {
     record MessageResponse(String message) {
     }
 
-    record RegisterRequest(@NotBlank @Email String email, @NotBlank String name, @NotBlank String password) {
+    record RegisterRequest(@NotBlank @Email String email, @NotBlank String name, @NotBlank String password,
+                           String turnstileToken) {
     }
 
-    record LoginRequest(@NotBlank String email, @NotBlank String password) {
+    record LoginRequest(@NotBlank String email, @NotBlank String password, String turnstileToken) {
     }
 
     record EmailBody(@NotBlank @Email String email) {

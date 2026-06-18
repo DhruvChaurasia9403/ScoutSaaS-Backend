@@ -25,6 +25,10 @@ class Subscription extends BaseEntity {
     @Column(name = "current_period_end", nullable = false)
     private Instant currentPeriodEnd;
 
+    /** True once we've sent the "renews soon" reminder for the CURRENT period; reset on each new period. */
+    @Column(name = "renewal_reminded", nullable = false)
+    private boolean renewalReminded = false;
+
     protected Subscription() {
     }
 
@@ -58,5 +62,14 @@ class Subscription extends BaseEntity {
     void setPeriod(Instant start, Instant end) {
         this.currentPeriodStart = start;
         this.currentPeriodEnd = end;
+        this.renewalReminded = false; // a fresh period re-arms the "renews soon" reminder
+    }
+
+    boolean isRenewalReminded() {
+        return renewalReminded;
+    }
+
+    void markRenewalReminded() {
+        this.renewalReminded = true;
     }
 }

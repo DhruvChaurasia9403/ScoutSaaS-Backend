@@ -17,6 +17,9 @@ public interface UserDirectoryFacade {
     /** Email + display name for a single user (for addressing platform emails). */
     Optional<UserContact> findContact(UUID userId);
 
+    /** The user id registered to an email, if any (case-insensitive). For invite/membership checks. */
+    Optional<UUID> findIdByEmail(String email);
+
     /** Total registered users (for platform stats). */
     long userCount();
 
