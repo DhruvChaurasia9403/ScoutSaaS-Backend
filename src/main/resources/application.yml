@@ -131,6 +131,11 @@ veloraa:
       success-redirect: ${GMAIL_SUCCESS_REDIRECT:http://localhost:5173/?gmail=connected}
       send-daily-limit: ${GMAIL_SEND_DAILY_LIMIT:50}
       opt-out-footer: ${OUTREACH_OPT_OUT_FOOTER:Not relevant? Reply "unsubscribe" and I won't email again.}
+      # The connect `state` cookie crosses sites (SPA -> Google -> API). Reuse the refresh
+      # cookie's cross-site settings: with the SPA and API on different domains these MUST be
+      # cookie-secure=true + cookie-same-site=None for the cookie to be stored and returned.
+      cookie-secure: ${REFRESH_COOKIE_SECURE:false}
+      cookie-same-site: ${REFRESH_COOKIE_SAMESITE:Lax}
   discovery:
     # Credits held per search run (refunded automatically if the run adds no new
     # leads). A run returns up to results-per-run distributed, contactable leads.

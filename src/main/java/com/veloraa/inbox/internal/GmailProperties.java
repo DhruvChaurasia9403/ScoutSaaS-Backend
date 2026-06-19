@@ -12,6 +12,11 @@ public class GmailProperties {
     private String successRedirect = "http://localhost:5173/?gmail=connected";
     private int sendDailyLimit = 50;
     private String optOutFooter = "Not relevant? Reply \"unsubscribe\" and I won't email again.";
+    // The short-lived OAuth `state` cookie must survive the cross-site connect flow (SPA origin ->
+    // API origin). Defaults mirror the refresh cookie (REFRESH_COOKIE_*): set same-site=None +
+    // secure=true when the SPA and API are on different domains.
+    private boolean cookieSecure = false;
+    private String cookieSameSite = "Lax";
 
     public String getClientId() {
         return clientId;
@@ -59,5 +64,21 @@ public class GmailProperties {
 
     public void setOptOutFooter(String optOutFooter) {
         this.optOutFooter = optOutFooter;
+    }
+
+    public boolean isCookieSecure() {
+        return cookieSecure;
+    }
+
+    public void setCookieSecure(boolean cookieSecure) {
+        this.cookieSecure = cookieSecure;
+    }
+
+    public String getCookieSameSite() {
+        return cookieSameSite;
+    }
+
+    public void setCookieSameSite(String cookieSameSite) {
+        this.cookieSameSite = cookieSameSite;
     }
 }
