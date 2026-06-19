@@ -148,13 +148,18 @@ class OverpassAdapter implements LeadSourceAdapter {
                 String houseNumber = text(tags, "addr:housenumber");
                 String address = (street + " " + houseNumber).trim();
 
-                String phone = firstNonBlank(text(tags, "phone"), text(tags, "contact:phone"));
+                // Widen the contact net across OSM's tag variants — incl. mobile + WhatsApp numbers
+                // (mobiles are far more likely to be WhatsApp-reachable for outreach).
+                String phone = firstNonBlank(text(tags, "phone"), text(tags, "contact:phone"),
+                        text(tags, "contact:mobile"), text(tags, "mobile"), text(tags, "contact:whatsapp"));
                 String email = firstNonBlank(text(tags, "email"), text(tags, "contact:email"));
-                String website = firstNonBlank(text(tags, "website"), text(tags, "contact:website"), text(tags, "url"));
+                String website = firstNonBlank(text(tags, "website"), text(tags, "contact:website"),
+                        text(tags, "url"), text(tags, "contact:url"));
 
                 Map<String, String> socials = new LinkedHashMap<>();
                 putIfPresent(socials, "facebook", firstNonBlank(text(tags, "contact:facebook"), text(tags, "facebook")));
                 putIfPresent(socials, "instagram", firstNonBlank(text(tags, "contact:instagram"), text(tags, "instagram")));
+                putIfPresent(socials, "whatsapp", firstNonBlank(text(tags, "contact:whatsapp"), text(tags, "whatsapp")));
 
                 Double lat = coordinate(element, "lat");
                 Double lng = coordinate(element, "lon");

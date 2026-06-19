@@ -187,6 +187,12 @@ class DiscoveryService implements DiscoveryFacade {
     }
 
     @Override
+    @Transactional
+    public void enrichEmail(UUID leadId, String email) {
+        leads.findById(leadId).ifPresent(lead -> lead.enrichEmail(email)); // dirty-checked; no-op if already set
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<LeadView> listLeads(UUID organizationId, LeadStage stageFilter) {
         List<OrgLead> orgLeadList = stageFilter == null

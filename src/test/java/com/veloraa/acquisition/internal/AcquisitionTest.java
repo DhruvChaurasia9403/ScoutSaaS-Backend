@@ -83,15 +83,17 @@ class AcquisitionTest {
     }
 
     @Test
-    void generateRequiresAnExistingAnalysis() {
-        Seed seed = seed(false); // no analysis
+    void generateWorksWithoutAnAnalysis() {
+        // The best prospects (no website) can't be audited — outreach must still work, pitching
+        // from the no-website / cold-open angle. It should produce a draft and charge normally.
+        Seed seed = seed(false); // no analysis (the seeded lead also has no website)
         credit.grant(seed.orgId, 5, CreditSource.PURCHASE, null, far(), null);
 
-        assertThatThrownBy(() -> acquisition.generate(seed.orgId, seed.orgLeadId, OutreachChannel.EMAIL, seed.userId))
-                .isInstanceOfSatisfying(AppException.class,
-                        e -> assertThat(e.code()).isEqualTo(ErrorCode.VALIDATION_ERROR));
-        assertThat(credit.balance(seed.orgId)).isEqualTo(5); // not charged
-        assertThat(messages.countByOrgLeadId(seed.orgLeadId)).isZero();
+        OutreachView view = acquisition.generate(seed.orgId, seed.orgLeadId, OutreachChannel.EMAIL, seed.userId);
+
+        assertThat(view.body()).isNotBlank();
+        assertThat(credit.balance(seed.orgId)).isEqualTo(4); // charged 1
+        assertThat(messages.countByOrgLeadId(seed.orgLeadId)).isEqualTo(1);
     }
 
     @Test

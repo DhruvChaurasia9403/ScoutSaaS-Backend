@@ -204,16 +204,25 @@ class NotificationService implements NotificationFacade {
     }
 
     private static String page(String heading, String inner) {
-        return "<div style=\"background:#0b1020;padding:32px 0;font-family:Segoe UI,Roboto,Helvetica,Arial,sans-serif\">"
-                + "<div style=\"max-width:520px;margin:0 auto;background:#10162e;border:1px solid #232a4d;"
-                + "border-radius:16px;padding:32px;color:#e9edfb\">"
-                + "<div style=\"font-size:18px;font-weight:800;letter-spacing:-0.3px;color:#a6a8ff;margin-bottom:20px\">"
-                + BRAND + "</div>"
-                + "<h1 style=\"font-size:22px;margin:0 0 12px\">" + heading + "</h1>"
+        // Branded shell every platform email shares: a gradient banner header + a dark card body.
+        // Admins/operators only supply the subject + message; the polished UI is added here.
+        return "<div style=\"background:#0b1020;padding:32px 16px;"
+                + "font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif\">"
+                + "<div style=\"max-width:540px;margin:0 auto;border-radius:16px;overflow:hidden;"
+                + "border:1px solid #232a4d;box-shadow:0 18px 50px rgba(0,0,0,0.35)\">"
+                // ── Banner ──
+                + "<div style=\"background:linear-gradient(135deg,#6366f1,#22d3ee);padding:22px 28px\">"
+                + "<div style=\"font-size:19px;font-weight:800;letter-spacing:-0.3px;color:#ffffff\">" + BRAND + "</div>"
+                + "<div style=\"font-size:11px;letter-spacing:0.18em;text-transform:uppercase;"
+                + "color:rgba(255,255,255,0.85);margin-top:3px\">B2B Lead Engine</div>"
+                + "</div>"
+                // ── Body ──
+                + "<div style=\"background:#10162e;padding:28px;color:#e9edfb\">"
+                + "<h1 style=\"font-size:21px;margin:0 0 12px\">" + heading + "</h1>"
                 + "<div style=\"font-size:15px;line-height:1.6;color:#c7cbe6\">" + inner + "</div>"
-                + "<hr style=\"border:none;border-top:1px solid #232a4d;margin:28px 0 14px\">"
-                + "<div style=\"font-size:12px;color:#6b7299\">" + BRAND + " · B2B Lead Engine</div>"
-                + "</div></div>";
+                + "<hr style=\"border:none;border-top:1px solid #232a4d;margin:26px 0 14px\">"
+                + "<div style=\"font-size:12px;color:#6b7299\">Sent by " + BRAND + " · the B2B Lead Engine</div>"
+                + "</div></div></div>";
     }
 
     private static String button(String href, String label) {
