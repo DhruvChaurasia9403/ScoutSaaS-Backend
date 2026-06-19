@@ -61,11 +61,12 @@ class DiscoveryController {
                    @RequestParam(required = false) Boolean hasPhone,
                    @RequestParam(required = false) Boolean hasWebsite,
                    @RequestParam(required = false) String city,
+                   @RequestParam(required = false) Boolean saved,
                    @RequestParam(defaultValue = "0") int page,
                    @RequestParam(defaultValue = "20") int size,
                    @AuthenticationPrincipal AuthPrincipal principal) {
         orgAccess.require(orgId, principal.userId(), OrgRole.MEMBER);
-        LeadFilter filter = new LeadFilter(stage, niche, hasEmail, hasPhone, hasWebsite, city);
+        LeadFilter filter = new LeadFilter(stage, niche, hasEmail, hasPhone, hasWebsite, city, saved);
         return discovery.listLeads(orgId, filter, page, size);
     }
 

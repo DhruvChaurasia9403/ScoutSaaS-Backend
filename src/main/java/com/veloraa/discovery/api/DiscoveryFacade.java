@@ -26,6 +26,14 @@ public interface DiscoveryFacade {
     List<LeadView> listLeads(UUID organizationId, LeadStage stageFilter);
 
     /**
+     * The organization's leads matching a full {@link LeadFilter} (stage, contact channels, saved),
+     * unpaged. Used by the bulk auto-sender to resolve its audience without paging. (Distinct name
+     * from the stage-only {@link #listLeads(UUID, LeadStage)} so a {@code null} argument is never
+     * ambiguous between the two.)
+     */
+    List<LeadView> listLeadsMatching(UUID organizationId, LeadFilter filter);
+
+    /**
      * A numbered page of the organization's leads, narrowed by an optional {@link LeadFilter}
      * (stage, niche, contact channels, city). Backs the roster UI's "20 at a time" view.
      */

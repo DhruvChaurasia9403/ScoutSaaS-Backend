@@ -70,9 +70,17 @@ class BulkJobStore {
         return new JobRun(job.getOrganizationId(), job.getUserId(), job.getSentToday());
     }
 
-    /** Atomically claim the next PENDING item (mark SENDING). Null when none remain. */
+    /**
+     * Atomically claim the next PENDING item (mark SENDING). Null when none remain — or when the
+     * job is no longer active, so a cancel (or pause) lands within the current in-flight tick instead
+     * of only at the next one. The already-claimed item finishes and is recorded; no NEW work starts.
+     */
     @Transactional
     Claim claimNext(UUID jobId) {
+        BulkSendJob job = jobs.findById(jobId).filter(BulkSendJob::isActive).orElse(null);
+        if (job == null) {
+            return null;
+        }
         return items.findFirstByJobIdAndStatus(jobId, BulkItemStatus.PENDING)
                 .map(item -> {
                     item.markSending();

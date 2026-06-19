@@ -203,8 +203,15 @@ class DiscoveryService implements DiscoveryFacade {
 
     @Override
     @Transactional(readOnly = true)
+    public List<LeadView> listLeadsMatching(UUID organizationId, LeadFilter filter) {
+        LeadFilter f = filter == null ? new LeadFilter(null, null, null, null, null, null, null) : filter;
+        return toViews(orgLeads.findAll(OrgLeadSpecifications.forFilter(organizationId, f)));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public LeadPage listLeads(UUID organizationId, LeadFilter filter, int page, int size) {
-        LeadFilter f = filter == null ? new LeadFilter(null, null, null, null, null, null) : filter;
+        LeadFilter f = filter == null ? new LeadFilter(null, null, null, null, null, null, null) : filter;
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         int safePage = Math.max(page, 0);
         PageRequest pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt"));

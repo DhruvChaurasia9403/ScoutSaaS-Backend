@@ -5,10 +5,13 @@ import com.veloraa.acquisition.api.InboxThreadView;
 import com.veloraa.acquisition.api.OutreachChannel;
 import com.veloraa.acquisition.api.OutreachView;
 import com.veloraa.auth.api.UserDirectoryFacade;
+import com.veloraa.bulk.api.BulkAudience;
 import com.veloraa.bulk.api.BulkJobView;
 import com.veloraa.bulk.api.BulkPreview;
 import com.veloraa.credit.api.CreditFacade;
 import com.veloraa.discovery.api.DiscoveryFacade;
+import com.veloraa.discovery.api.LeadFilter;
+import com.veloraa.discovery.api.LeadStage;
 import com.veloraa.discovery.api.LeadView;
 import com.veloraa.inbox.api.ContactPolicyFacade;
 import com.veloraa.inbox.api.GmailFacade;
@@ -22,6 +25,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -71,28 +75,18 @@ public class BulkSendService {
 
     // ---- API (called by the controller) ---------------------------------------
 
-    public BulkPreview preview(UUID organizationId, UUID userId, com.veloraa.discovery.api.LeadStage stage) {
-        Set<UUID> contacted = contactedLeadIds(organizationId);
-        int eligible = 0;
-        int withoutEmail = 0;
-        int alreadyEmailed = 0;
-        for (LeadView lead : discovery.listLeads(organizationId, stage)) {
-            if (lead.email() == null || lead.email().isBlank()) {
-                withoutEmail++;
-            } else if (contacted.contains(lead.orgLeadId())) {
-                alreadyEmailed++;
-            } else {
-                eligible++;
-            }
-        }
-        // We never send more than the batch ceiling in one job; reflect that in the estimate.
-        int sendable = Math.min(eligible, properties.getMaxBatch());
-        return new BulkPreview(sendable, sendable * properties.getCreditsPerLead(),
+    public BulkPreview preview(UUID organizationId, UUID userId, BulkAudience audience) {
+        Audit audit = audit(organizationId, audience);
+        int limit = effectiveLimit(audience);
+        int matching = audit.sendable().size();
+        int eligible = Math.min(matching, limit);
+        return new BulkPreview(eligible, matching, limit,
+                eligible * properties.getCreditsPerLead(),
                 gmail.status(userId).connected(), credit.balance(organizationId),
-                withoutEmail, alreadyEmailed);
+                audit.withoutEmail(), audit.alreadyEmailed());
     }
 
-    public BulkJobView start(UUID organizationId, UUID userId, boolean notify, com.veloraa.discovery.api.LeadStage stage) {
+    public BulkJobView start(UUID organizationId, UUID userId, boolean notify, BulkAudience audience) {
         if (!properties.isEnabled()) {
             throw AppException.validation("Auto-send is currently disabled.");
         }
@@ -102,9 +96,11 @@ public class BulkSendService {
         if (!gmail.status(userId).connected()) {
             throw AppException.validation("Connect your Gmail before starting an auto-send.");
         }
-        List<UUID> leadIds = eligibleLeadIds(organizationId, stage);
+        List<UUID> leadIds = audit(organizationId, audience).sendable().stream()
+                .limit(effectiveLimit(audience))
+                .toList();
         if (leadIds.isEmpty()) {
-            throw AppException.validation("No contactable, un-contacted leads to send to.");
+            throw AppException.validation("No contactable, un-contacted leads match those filters.");
         }
         return store.createJob(organizationId, userId, notify, leadIds);
     }
@@ -117,15 +113,46 @@ public class BulkSendService {
         return store.cancel(organizationId, jobId);
     }
 
-    /** Contactable (has email), not-yet-emailed org leads (optionally a single stage), capped at the max batch. */
-    private List<UUID> eligibleLeadIds(UUID organizationId, com.veloraa.discovery.api.LeadStage stage) {
+    /** The eligible (sendable) lead ids plus the breakdown of why the rest are excluded. */
+    private record Audit(List<UUID> sendable, int withoutEmail, int alreadyEmailed) {
+    }
+
+    /**
+     * Resolve who an audience targets: leads matching the filters that are still OPEN (not WON/LOST),
+     * have an email, and haven't been emailed yet. Email + open + not-already-emailed are enforced here
+     * (not in the DB filter) so we can also report how many were skipped for no email / already emailed.
+     */
+    private Audit audit(UUID organizationId, BulkAudience audience) {
+        LeadFilter filter = new LeadFilter(
+                audience.stage(), null, null,
+                audience.hasPhone(), audience.hasWebsite(), null,
+                audience.savedOnly() ? Boolean.TRUE : null);
         Set<UUID> contacted = contactedLeadIds(organizationId);
-        return discovery.listLeads(organizationId, stage).stream()
-                .filter(lead -> lead.email() != null && !lead.email().isBlank())
-                .map(LeadView::orgLeadId)
-                .filter(id -> !contacted.contains(id))
-                .limit(properties.getMaxBatch())
-                .toList();
+        List<UUID> sendable = new ArrayList<>();
+        int withoutEmail = 0;
+        int alreadyEmailed = 0;
+        for (LeadView lead : discovery.listLeadsMatching(organizationId, filter)) {
+            if (lead.stage() == LeadStage.WON || lead.stage() == LeadStage.LOST) {
+                continue; // never auto-email a closed lead
+            }
+            if (lead.email() == null || lead.email().isBlank()) {
+                withoutEmail++;
+            } else if (contacted.contains(lead.orgLeadId())) {
+                alreadyEmailed++;
+            } else {
+                sendable.add(lead.orgLeadId());
+            }
+        }
+        return new Audit(sendable, withoutEmail, alreadyEmailed);
+    }
+
+    /** Clamp the user's requested per-run cap to [1, maxBatch]; default to maxBatch when unset. */
+    private int effectiveLimit(BulkAudience audience) {
+        Integer requested = audience.limit();
+        if (requested == null || requested <= 0) {
+            return properties.getMaxBatch();
+        }
+        return Math.min(requested, properties.getMaxBatch());
     }
 
     /**

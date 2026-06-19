@@ -44,11 +44,16 @@ final class OrgLeadSpecifications {
                         .map(v -> v.toLowerCase(Locale.ROOT))
                         .collect(Collectors.toSet());
 
+        Boolean saved = filter.saved();
+
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             predicates.add(cb.equal(root.get("organizationId"), organizationId));
             if (stage != null) {
                 predicates.add(cb.equal(root.get("stage"), stage));
+            }
+            if (saved != null) {
+                predicates.add(cb.equal(root.get("saved"), saved));
             }
 
             // Lead-based filters → one correlated EXISTS against the global pool.
