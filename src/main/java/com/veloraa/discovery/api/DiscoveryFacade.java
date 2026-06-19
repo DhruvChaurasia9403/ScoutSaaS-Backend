@@ -19,6 +19,9 @@ public interface DiscoveryFacade {
     /** Total discovered businesses in the global pool (public social-proof stat). */
     long totalBusinesses();
 
+    /** Fill in a lead's contact email if it's currently missing (e.g. scraped from its website). */
+    void enrichEmail(UUID leadId, String email);
+
     /** The organization's leads, optionally filtered by pipeline stage (unpaged - internal/MCP use). */
     List<LeadView> listLeads(UUID organizationId, LeadStage stageFilter);
 

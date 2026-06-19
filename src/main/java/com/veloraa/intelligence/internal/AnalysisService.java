@@ -14,8 +14,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Runs a credit-gated lead analysis: hold 1 credit, gather deterministic signals,
@@ -61,6 +64,16 @@ class AnalysisService implements IntelligenceFacade {
         UUID holdId = credit.hold(organizationId, ANALYSIS_COST, "ANALYZE_LEAD", orgLeadId, null);
         try {
             SiteFetcher.FetchResult fetch = siteFetcher.fetch(lead.website());
+            // Free contactability win: if OSM gave us no email, scrape one from the page we just fetched.
+            if ((lead.email() == null || lead.email().isBlank()) && fetch.reachable() && fetch.body() != null) {
+                extractEmail(fetch.body()).ifPresent(found -> {
+                    try {
+                        discovery.enrichEmail(lead.leadId(), found);
+                    } catch (RuntimeException ignore) {
+                        // best-effort enrichment; never fail the analysis over it
+                    }
+                });
+            }
             SiteSignals signals = signalExtractor.extract(lead, fetch);
             AnalysisJson ai = generate(lead, signals);
             LeadAnalysis saved = analyses.save(
@@ -75,6 +88,49 @@ class AnalysisService implements IntelligenceFacade {
                     ? appException
                     : AppException.upstream("Analysis failed.");
         }
+    }
+
+    // Prefer an explicit mailto: (most likely the real contact), then any plain address on the page.
+    private static final Pattern MAILTO = Pattern.compile(
+            "mailto:([A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,})", Pattern.CASE_INSENSITIVE);
+    private static final Pattern EMAIL = Pattern.compile(
+            "[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}");
+
+    /** Pull a usable contact email out of fetched HTML, skipping asset filenames + placeholders. */
+    static Optional<String> extractEmail(String html) {
+        if (html == null || html.isBlank()) {
+            return Optional.empty();
+        }
+        Matcher mailto = MAILTO.matcher(html);
+        if (mailto.find()) {
+            String candidate = clean(mailto.group(1));
+            if (isPlausible(candidate)) {
+                return Optional.of(candidate);
+            }
+        }
+        Matcher any = EMAIL.matcher(html);
+        while (any.find()) {
+            String candidate = clean(any.group());
+            if (isPlausible(candidate)) {
+                return Optional.of(candidate);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static String clean(String email) {
+        return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private static boolean isPlausible(String email) {
+        if (email.isBlank() || email.length() > 254) {
+            return false;
+        }
+        // Drop image/asset filenames that match the email shape, and obvious placeholders.
+        return !(email.endsWith(".png") || email.endsWith(".jpg") || email.endsWith(".jpeg")
+                || email.endsWith(".gif") || email.endsWith(".svg") || email.endsWith(".webp")
+                || email.contains("example.com") || email.contains("@2x") || email.contains("@3x")
+                || email.contains("sentry") || email.contains("wixpress") || email.startsWith("u00"));
     }
 
     @Override

@@ -135,6 +135,13 @@ public class Lead extends BaseEntity {
         this.website = website;
     }
 
+    /** Fill in a contact email discovered later (e.g. scraped from the site) — only if we have none. */
+    void enrichEmail(String email) {
+        if ((this.email == null || this.email.isBlank()) && email != null && !email.isBlank()) {
+            this.email = email;
+        }
+    }
+
     void setSocials(Map<String, Object> socials) {
         this.socials = socials != null ? socials : new HashMap<>();
     }
