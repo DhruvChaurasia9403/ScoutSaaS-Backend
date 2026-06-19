@@ -5,5 +5,7 @@ public enum OutreachStatus {
     DRAFT,
     SENT,
     FAILED,
-    REPLIED
+    REPLIED,
+    /** Sent, but the recipient's mail server rejected delivery (e.g. address or domain not found). */
+    BOUNCED
 }

@@ -31,4 +31,10 @@ public interface CrmFacade {
 
     /** Record a system-detected reply on the lead's timeline (no acting user). */
     void recordReply(UUID organizationId, UUID orgLeadId, String summary);
+
+    /**
+     * Record a system-detected hard bounce on the lead's timeline (no acting user). Unlike a reply,
+     * a bounce does NOT advance the pipeline — the message never reached anyone.
+     */
+    void recordBounce(UUID organizationId, UUID orgLeadId, String summary);
 }

@@ -142,6 +142,11 @@ public class Lead extends BaseEntity {
         }
     }
 
+    /** Clear a confirmed-undeliverable email (e.g. a hard bounce) so no org wastes another send on it. */
+    void invalidateEmail() {
+        this.email = null;
+    }
+
     void setSocials(Map<String, Object> socials) {
         this.socials = socials != null ? socials : new HashMap<>();
     }

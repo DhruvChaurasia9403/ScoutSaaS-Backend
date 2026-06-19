@@ -20,6 +20,7 @@ import com.veloraa.intelligence.api.IntelligenceFacade;
 import com.veloraa.mail.api.NotificationFacade;
 import com.veloraa.shared.error.AppException;
 import com.veloraa.shared.error.ErrorCode;
+import com.veloraa.shared.text.EmailAddresses;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -135,8 +136,8 @@ public class BulkSendService {
             if (lead.stage() == LeadStage.WON || lead.stage() == LeadStage.LOST) {
                 continue; // never auto-email a closed lead
             }
-            if (lead.email() == null || lead.email().isBlank()) {
-                withoutEmail++;
+            if (!EmailAddresses.isValid(lead.email())) {
+                withoutEmail++; // missing OR not-deliverable junk — reachable only by phone/WhatsApp
             } else if (contacted.contains(lead.orgLeadId())) {
                 alreadyEmailed++;
             } else {
@@ -236,8 +237,8 @@ public class BulkSendService {
     private Outcome processItem(BulkJobStore.JobRun run, UUID orgLeadId) {
         UUID org = run.organizationId();
         LeadView lead = discovery.getLead(org, orgLeadId).orElse(null);
-        if (lead == null || lead.email() == null || lead.email().isBlank()) {
-            return Outcome.skipped("no email");
+        if (lead == null || !EmailAddresses.isValid(lead.email())) {
+            return Outcome.skipped("no usable email");
         }
         if (suppression.isSuppressed(org, lead.email())) {
             return Outcome.skipped("suppressed");

@@ -64,6 +64,14 @@ public class OutreachMessage extends BaseEntity {
     @Column(name = "replied_at")
     private Instant repliedAt;
 
+    /** Who the inbound message was from (the reply sender, or the mail-daemon on a bounce). */
+    @Column(name = "reply_from")
+    private String replyFrom;
+
+    /** A short excerpt of the inbound message, so the reply/bounce is actually visible in the inbox. */
+    @Column(name = "reply_snippet", length = 2000)
+    private String replySnippet;
+
     protected OutreachMessage() {
     }
 
@@ -112,6 +120,10 @@ public class OutreachMessage extends BaseEntity {
         return orgLeadId;
     }
 
+    public UUID getLeadId() {
+        return leadId;
+    }
+
     public OutreachStatus getStatus() {
         return status;
     }
@@ -132,6 +144,18 @@ public class OutreachMessage extends BaseEntity {
         return sentByUserId;
     }
 
+    public String getSentTo() {
+        return sentTo;
+    }
+
+    public String getReplyFrom() {
+        return replyFrom;
+    }
+
+    public String getReplySnippet() {
+        return replySnippet;
+    }
+
     void markSent(String providerMessageId, String threadId, String sentTo, UUID sentByUserId) {
         this.status = OutreachStatus.SENT;
         this.providerMessageId = providerMessageId;
@@ -141,12 +165,32 @@ public class OutreachMessage extends BaseEntity {
         this.sentAt = Instant.now();
     }
 
-    /** A reply landed in this thread. Idempotent: a no-op once already marked replied. */
-    void markReplied(Instant repliedAt) {
-        if (this.status == OutreachStatus.REPLIED) {
+    /** A genuine reply landed in this thread. Idempotent: a no-op once already replied/bounced. */
+    void markReplied(Instant repliedAt, String from, String snippet) {
+        if (this.status == OutreachStatus.REPLIED || this.status == OutreachStatus.BOUNCED) {
             return;
         }
         this.status = OutreachStatus.REPLIED;
         this.repliedAt = repliedAt;
+        this.replyFrom = trim(from, 320);
+        this.replySnippet = trim(snippet, 2000);
+    }
+
+    /** Delivery was rejected (hard bounce). Idempotent; never overrides a genuine reply. */
+    void markBounced(String from, String snippet) {
+        if (this.status == OutreachStatus.REPLIED || this.status == OutreachStatus.BOUNCED) {
+            return;
+        }
+        this.status = OutreachStatus.BOUNCED;
+        this.replyFrom = trim(from, 320);
+        this.replySnippet = trim(snippet, 2000);
+    }
+
+    private static String trim(String value, int max) {
+        if (value == null) {
+            return null;
+        }
+        String v = value.strip();
+        return v.length() > max ? v.substring(0, max) : v;
     }
 }

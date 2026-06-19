@@ -193,6 +193,12 @@ class DiscoveryService implements DiscoveryFacade {
     }
 
     @Override
+    @Transactional
+    public void markEmailInvalid(UUID leadId) {
+        leads.findById(leadId).ifPresent(Lead::invalidateEmail); // dirty-checked
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<LeadView> listLeads(UUID organizationId, LeadStage stageFilter) {
         List<OrgLead> orgLeadList = stageFilter == null

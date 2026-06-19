@@ -4,5 +4,7 @@ package com.veloraa.crm.api;
 public enum CrmActivityType {
     STAGE_CHANGED,
     NOTE_ADDED,
-    REPLY_RECEIVED
+    REPLY_RECEIVED,
+    /** An outreach email to this lead bounced (address/domain not found). */
+    BOUNCED
 }

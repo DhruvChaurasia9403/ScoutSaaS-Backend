@@ -22,6 +22,9 @@ public interface DiscoveryFacade {
     /** Fill in a lead's contact email if it's currently missing (e.g. scraped from its website). */
     void enrichEmail(UUID leadId, String email);
 
+    /** Clear a lead's email after a confirmed hard bounce, so it's never emailed again by any org. */
+    void markEmailInvalid(UUID leadId);
+
     /** The organization's leads, optionally filtered by pipeline stage (unpaged - internal/MCP use). */
     List<LeadView> listLeads(UUID organizationId, LeadStage stageFilter);
 
