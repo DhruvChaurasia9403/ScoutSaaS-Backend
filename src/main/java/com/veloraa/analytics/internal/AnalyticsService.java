@@ -49,8 +49,16 @@ class AnalyticsService implements AnalyticsFacade {
         ProposalStats proposalStats = proposals.proposalStats(organizationId);
 
         long won = leads.byStage().getOrDefault(LeadStage.WON, 0L);
+        // "Contacted" = leads that have reached the CONTACTED milestone or beyond in the pipeline.
+        // This counts BOTH leads we actually emailed (a send auto-advances NEW -> CONTACTED) AND leads
+        // the user marked contacted by hand on the board — so the funnel never contradicts the kanban
+        // columns the user is looking at. (outreach.contactedLeads() alone missed manual moves.)
+        long contacted = leads.byStage().getOrDefault(LeadStage.CONTACTED, 0L)
+                + leads.byStage().getOrDefault(LeadStage.QUALIFIED, 0L)
+                + leads.byStage().getOrDefault(LeadStage.PROPOSAL_SENT, 0L)
+                + won;
         FunnelView funnel = new FunnelView(leads.total(), analyzed,
-                outreach.contactedLeads(), outreach.replied(), won);
+                contacted, outreach.replied(), won);
 
         Map<String, Long> pipeline = new LinkedHashMap<>();
         for (LeadStage stage : LeadStage.values()) {

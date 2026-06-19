@@ -75,6 +75,13 @@ class CrmService implements CrmFacade {
         autoAdvance(organizationId, orgLeadId, LeadStage.QUALIFIED, null, "reply received");
     }
 
+    @Override
+    @Transactional
+    public void recordBounce(UUID organizationId, UUID orgLeadId, String summary) {
+        // A bounce is the opposite of a reply: just note it on the timeline; never advance the pipeline.
+        activities.save(new CrmActivity(organizationId, orgLeadId, CrmActivityType.BOUNCED, null, summary));
+    }
+
     /** Forward-only pipeline rank; LOST is terminal and lives outside this ladder. */
     private static final List<LeadStage> ORDER = List.of(
             LeadStage.NEW, LeadStage.CONTACTED, LeadStage.QUALIFIED, LeadStage.PROPOSAL_SENT, LeadStage.WON);

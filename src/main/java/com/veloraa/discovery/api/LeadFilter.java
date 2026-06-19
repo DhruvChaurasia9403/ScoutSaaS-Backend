@@ -11,6 +11,7 @@ package com.veloraa.discovery.api;
  * @param hasPhone   true → only leads with a phone; false → only without; null → either
  * @param hasWebsite true → only leads with a website; false → only without; null → either
  * @param city       case-insensitive exact city match, or null/blank for any city
+ * @param saved      true → only starred/saved leads; false → only un-saved; null → either
  */
 public record LeadFilter(
         LeadStage stage,
@@ -18,10 +19,11 @@ public record LeadFilter(
         Boolean hasEmail,
         Boolean hasPhone,
         Boolean hasWebsite,
-        String city) {
+        String city,
+        Boolean saved) {
 
     /** Convenience: a filter that only narrows by stage (used by the bulk sender). */
     public static LeadFilter ofStage(LeadStage stage) {
-        return new LeadFilter(stage, null, null, null, null, null);
+        return new LeadFilter(stage, null, null, null, null, null, null);
     }
 }

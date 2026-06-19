@@ -120,30 +120,38 @@ class BulkSendJob extends BaseEntity {
         }
     }
 
+    // Counters always reflect reality (an email that actually went out is counted even if the user
+    // cancelled mid-batch), but NONE of these may move a terminal job (CANCELLED/DONE) back to life —
+    // that was the bug where a slow in-flight tick un-cancelled the job via markRunning().
     void recordSent() {
         this.sent++;
         this.sentToday++;
-        markRunning();
+        clearPauseIfActive();
     }
 
     void recordSkipped() {
         this.skipped++;
-        markRunning();
+        clearPauseIfActive();
     }
 
     void recordFailed() {
         this.failed++;
-        markRunning();
+        clearPauseIfActive();
     }
 
-    void markRunning() {
-        this.status = BulkJobStatus.RUNNING;
-        this.pauseReason = null;
+    /** Resume from a transient pause when work succeeds again — but never resurrect a terminal job. */
+    private void clearPauseIfActive() {
+        if (status == BulkJobStatus.PAUSED) {
+            this.status = BulkJobStatus.RUNNING;
+            this.pauseReason = null;
+        }
     }
 
     void pause(String reason) {
-        this.status = BulkJobStatus.PAUSED;
-        this.pauseReason = reason;
+        if (status == BulkJobStatus.RUNNING || status == BulkJobStatus.PAUSED) {
+            this.status = BulkJobStatus.PAUSED;
+            this.pauseReason = reason;
+        }
     }
 
     void finish() {

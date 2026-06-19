@@ -238,18 +238,18 @@ class DiscoveryTest {
         assertThat(discovery.discover(org, request()).addedToOrg()).isEqualTo(2);
 
         // Contact-channel filters.
-        assertThat(page(org, new LeadFilter(null, null, true, null, null, null)))
+        assertThat(page(org, new LeadFilter(null, null, true, null, null, null, null)))
                 .extracting(LeadView::name).containsExactly("Emailco");
-        assertThat(page(org, new LeadFilter(null, null, false, null, null, null)))
+        assertThat(page(org, new LeadFilter(null, null, false, null, null, null, null)))
                 .extracting(LeadView::name).containsExactly("Phoneco");
-        assertThat(page(org, new LeadFilter(null, null, null, null, true, null)))
+        assertThat(page(org, new LeadFilter(null, null, null, null, true, null, null)))
                 .extracting(LeadView::name).containsExactly("Emailco");
         // City is matched case-insensitively.
-        assertThat(page(org, new LeadFilter(null, null, null, null, null, "metropolis"))).hasSize(2);
-        assertThat(page(org, new LeadFilter(null, null, null, null, null, "Nowhere"))).isEmpty();
+        assertThat(page(org, new LeadFilter(null, null, null, null, null, "metropolis", null))).hasSize(2);
+        assertThat(page(org, new LeadFilter(null, null, null, null, null, "Nowhere", null))).isEmpty();
         // Niche maps to OSM categories: RESTAURANT covers both; CAFE matches neither.
-        assertThat(page(org, new LeadFilter(null, "RESTAURANT", null, null, null, null))).hasSize(2);
-        assertThat(page(org, new LeadFilter(null, "CAFE", null, null, null, null))).isEmpty();
+        assertThat(page(org, new LeadFilter(null, "RESTAURANT", null, null, null, null, null))).hasSize(2);
+        assertThat(page(org, new LeadFilter(null, "CAFE", null, null, null, null, null))).isEmpty();
     }
 
     private List<LeadView> page(UUID org, LeadFilter filter) {

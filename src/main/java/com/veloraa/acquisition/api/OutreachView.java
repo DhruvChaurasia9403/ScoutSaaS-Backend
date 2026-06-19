@@ -14,6 +14,8 @@ public record OutreachView(
         OutreachStatus status,
         Instant sentAt,
         Instant repliedAt,
+        String replyFrom,
+        String replySnippet,
         Instant createdAt,
         Instant updatedAt) {
 }

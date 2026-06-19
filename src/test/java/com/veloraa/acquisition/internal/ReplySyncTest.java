@@ -122,6 +122,34 @@ class ReplySyncTest {
                 .isEqualTo(OutreachStatus.REPLIED);
     }
 
+    @Test
+    void bounceIsNotTreatedAsAReplyAndKillsTheDeadAddress() {
+        Seed seed = seed();
+        OutreachMessage message = sentOutreach(seed, "thread-bounce");
+        followups.startSequence(seed.orgId, seed.orgLeadId, seed.userId);
+        when(gmail.fetchThreadReplies(any(), any())).thenReturn(List.of(
+                new GmailFacade.ReplyInfo("thread-bounce", "mailer-daemon@googlemail.com",
+                        Instant.now().plusSeconds(30),
+                        "Address not found. Your message wasn't delivered to owner@testbiz.dev because the domain couldn't be found.")));
+
+        replySync.syncReplies();
+
+        OutreachMessage after = messages.findById(message.getId()).orElseThrow();
+        // A bounce is NOT a reply: status BOUNCED, never REPLIED, and the pipeline must NOT advance.
+        assertThat(after.getStatus()).isEqualTo(OutreachStatus.BOUNCED);
+        assertThat(after.getReplySnippet()).contains("Address not found");
+        assertThat(crm.timeline(seed.orgId, seed.orgLeadId))
+                .anyMatch(a -> a.type() == CrmActivityType.BOUNCED)
+                .noneMatch(a -> a.type() == CrmActivityType.REPLY_RECEIVED);
+        // The dead address is suppressed for the org and cleared from the shared lead pool.
+        assertThat(suppression.isSuppressed(seed.orgId, "owner@testbiz.dev")).isTrue();
+        String leadEmail = jdbc.queryForObject("SELECT email FROM leads WHERE id = ?", String.class, seed.leadId);
+        assertThat(leadEmail).isNull();
+        // And the follow-up sequence is stopped (no point nudging a dead mailbox).
+        assertThat(followups.getSequence(seed.orgId, seed.orgLeadId).orElseThrow().status())
+                .isEqualTo(FollowupStatus.CANCELLED);
+    }
+
     private OutreachMessage sentOutreach(Seed seed, String threadId) {
         OutreachMessage message = new OutreachMessage(seed.orgId, seed.orgLeadId, seed.leadId,
                 OutreachChannel.EMAIL, "Subject", "Body", "gemini-test");
