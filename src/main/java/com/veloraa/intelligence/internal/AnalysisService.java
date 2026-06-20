@@ -61,7 +61,7 @@ class AnalysisService implements IntelligenceFacade {
                 .orElseThrow(() -> AppException.notFound("Lead not found: " + orgLeadId));
         aiUsage.enforceDailyLimit(organizationId);
 
-        UUID holdId = credit.hold(organizationId, ANALYSIS_COST, "ANALYZE_LEAD", orgLeadId, null);
+        UUID holdId = credit.hold(organizationId, ANALYSIS_COST, "ANALYZE_LEAD", orgLeadId, null, actorUserId);
         try {
             SiteFetcher.FetchResult fetch = siteFetcher.fetch(lead.website());
             // Free contactability win: if OSM gave us no email, scrape one from the page we just fetched.

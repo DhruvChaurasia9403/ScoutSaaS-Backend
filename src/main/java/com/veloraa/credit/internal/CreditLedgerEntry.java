@@ -77,11 +77,12 @@ public class CreditLedgerEntry extends AbstractCreatedEntity {
     }
 
     static CreditLedgerEntry hold(UUID walletId, int amount, String referenceType, UUID referenceId,
-                                  String idempotencyKey, List<LotAllocation> allocations) {
+                                  String idempotencyKey, UUID actorUserId, List<LotAllocation> allocations) {
         CreditLedgerEntry e = new CreditLedgerEntry(LedgerType.HOLD, walletId, -amount, allocations);
         e.referenceType = referenceType;
         e.referenceId = referenceId;
         e.idempotencyKey = idempotencyKey;
+        e.actorUserId = actorUserId; // who spent it — powers per-member usage + caps
         e.holdStatus = HoldStatus.OPEN;
         return e;
     }

@@ -14,6 +14,7 @@ public record TeamPerformanceView(DashboardView dashboard, List<MemberPerformanc
      *
      * @param replyRatePct replies / sent as a whole-number percent (0 when nothing sent)
      * @param creditsUsed  credits this member has consumed (analyze/generate) in the workspace
+     * @param monthlyCap   the member's rolling-30-day credit cap, or null when uncapped
      */
     public record MemberPerformance(
             UUID userId,
@@ -22,6 +23,7 @@ public record TeamPerformanceView(DashboardView dashboard, List<MemberPerformanc
             long sent,
             long replied,
             int replyRatePct,
-            long creditsUsed) {
+            long creditsUsed,
+            Integer monthlyCap) {
     }
 }

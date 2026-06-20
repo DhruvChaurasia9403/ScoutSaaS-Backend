@@ -6,10 +6,14 @@ import com.veloraa.shared.tx.AfterCommit;
 import com.veloraa.support.api.SupportFacade;
 import com.veloraa.support.api.TicketStatus;
 import com.veloraa.support.api.TicketView;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -57,8 +61,25 @@ class SupportService implements SupportFacade {
 
     @Override
     @Transactional(readOnly = true)
-    public List<TicketView> listAll() {
-        return tickets.findAllByOrderByCreatedAtDesc().stream().map(SupportService::toView).toList();
+    public List<TicketView> listAll(TicketStatus status, int page, int size) {
+        Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100));
+        var result = status == null
+                ? tickets.findAllByOrderByCreatedAtDesc(pageable)
+                : tickets.findByStatusOrderByCreatedAtDesc(status, pageable);
+        return result.map(SupportService::toView).getContent();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<TicketStatus, Long> statusCounts() {
+        Map<TicketStatus, Long> counts = new EnumMap<>(TicketStatus.class);
+        for (TicketStatus s : TicketStatus.values()) {
+            counts.put(s, 0L); // ensure every tab shows a number even at zero
+        }
+        for (TicketRepository.StatusCount row : tickets.statusCounts()) {
+            counts.put(row.getStatus(), row.getCnt());
+        }
+        return counts;
     }
 
     @Override

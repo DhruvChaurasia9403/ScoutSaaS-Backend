@@ -58,9 +58,12 @@ class AdminController {
     }
 
     @GetMapping("/tickets")
-    List<TicketView> tickets(@AuthenticationPrincipal AuthPrincipal principal) {
+    TicketsResponse tickets(@RequestParam(required = false) TicketStatus status,
+                            @RequestParam(defaultValue = "0") int page,
+                            @RequestParam(defaultValue = "30") int size,
+                            @AuthenticationPrincipal AuthPrincipal principal) {
         requireAdmin(principal);
-        return admin.listTickets();
+        return new TicketsResponse(admin.listTickets(status, page, size), admin.ticketCounts());
     }
 
     @PatchMapping("/tickets/{ticketId}")
@@ -125,5 +128,8 @@ class AdminController {
     }
 
     record MailControlRequest(boolean paused) {
+    }
+
+    record TicketsResponse(List<TicketView> items, Map<TicketStatus, Long> counts) {
     }
 }

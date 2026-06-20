@@ -39,6 +39,14 @@ public interface CreditFacade {
     UUID hold(UUID organizationId, int amount, String referenceType, UUID referenceId,
               String idempotencyKey);
 
+    /**
+     * Same as {@link #hold}, but records WHICH member is spending (powers per-member usage stats and
+     * enforces that member's credit cap, if their workspace owner set one). Throws
+     * {@code FORBIDDEN} if the member is over their cap.
+     */
+    UUID hold(UUID organizationId, int amount, String referenceType, UUID referenceId,
+              String idempotencyKey, UUID actorUserId);
+
     /** Finalize a hold as spent (operation succeeded). Idempotent. */
     void capture(UUID holdId);
 
@@ -56,6 +64,15 @@ public interface CreditFacade {
 
     /** Credits CONSUMED (captured holds) by each acting user within an org — for team performance. */
     Map<UUID, Long> creditsUsedByActor(UUID organizationId);
+
+    /**
+     * Set a member's rolling-30-day credit cap within an org (Agency/Scale team control). A null or
+     * non-positive value clears the cap (unlimited). Caps gate AI spends (analyze/outreach/proposal).
+     */
+    void setMemberCap(UUID organizationId, UUID userId, Integer monthlyCap);
+
+    /** Each capped member's current cap within an org (uncapped members are absent). */
+    Map<UUID, Integer> memberCaps(UUID organizationId);
 
     /**
      * @param purchased   credits ever bought via packs (lot source = PURCHASE)

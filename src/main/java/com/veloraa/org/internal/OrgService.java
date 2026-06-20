@@ -60,9 +60,18 @@ class OrgService implements OrgFacade, OrgAccessFacade {
     @Override
     @Transactional(readOnly = true)
     public List<OrgAdminView> listAllOrganizations() {
-        return organizations.findAllByOrderByCreatedAtDesc().stream()
+        List<Organization> orgs = organizations.findAllByOrderByCreatedAtDesc();
+        // Batch the member counts in ONE query instead of one-per-org (no N+1 across the whole table).
+        java.util.Map<UUID, Long> counts = new java.util.HashMap<>();
+        if (!orgs.isEmpty()) {
+            for (OrganizationMemberRepository.OrgMemberCount row :
+                    members.countByOrganizationIdIn(orgs.stream().map(Organization::getId).toList())) {
+                counts.put(row.getOrgId(), row.getCnt());
+            }
+        }
+        return orgs.stream()
                 .map(org -> new OrgAdminView(org.getId(), org.getName(), org.getSlug(), org.isPersonal(),
-                        org.getOwnerId(), org.getCreatedAt(), members.countByOrganizationId(org.getId())))
+                        org.getOwnerId(), org.getCreatedAt(), counts.getOrDefault(org.getId(), 0L)))
                 .toList();
     }
 
