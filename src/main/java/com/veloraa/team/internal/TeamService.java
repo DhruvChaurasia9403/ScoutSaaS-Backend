@@ -171,6 +171,40 @@ class TeamService implements TeamFacade {
 
     @Override
     @Transactional
+    public TeamView setMemberName(UUID organizationId, UUID actorUserId, UUID targetUserId, String displayName) {
+        orgAccess.require(organizationId, actorUserId, OrgRole.ADMIN);
+        orgs.setMemberDisplayName(organizationId, targetUserId, displayName);
+        return view(organizationId);
+    }
+
+    @Override
+    @Transactional
+    public int notifyTeam(UUID organizationId, UUID actorUserId, UUID targetUserId, String title, String message) {
+        orgAccess.require(organizationId, actorUserId, OrgRole.ADMIN);
+        if (title == null || title.isBlank()) {
+            throw AppException.validation("A title is required.");
+        }
+        String safeTitle = title.strip();
+        String safeBody = message == null ? null : message.strip();
+        if (targetUserId != null) {
+            alerts.toUser(targetUserId, organizationId, com.veloraa.alerts.api.AlertCategory.TEAM,
+                    com.veloraa.alerts.api.AlertSeverity.INFO, "TEAM_MESSAGE", safeTitle, safeBody, null);
+            return 1;
+        }
+        // Broadcast to everyone except the sender.
+        int count = 0;
+        for (var member : orgs.membersOf(organizationId)) {
+            if (!member.userId().equals(actorUserId)) {
+                count++;
+            }
+        }
+        alerts.toOrgMembers(organizationId, actorUserId, com.veloraa.alerts.api.AlertCategory.TEAM,
+                com.veloraa.alerts.api.AlertSeverity.INFO, "TEAM_MESSAGE", safeTitle, safeBody, null);
+        return count;
+    }
+
+    @Override
+    @Transactional
     public void leave(UUID organizationId, UUID userId) {
         // Self-service: anyone can remove themselves; removeMember refuses the OWNER.
         orgs.removeMember(organizationId, userId);

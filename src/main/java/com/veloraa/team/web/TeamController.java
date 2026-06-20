@@ -71,6 +71,20 @@ class TeamController {
         return team.changeRole(orgId, principal.userId(), userId, body.role());
     }
 
+    @PatchMapping("/orgs/{orgId}/team/members/{userId}/name")
+    TeamView setMemberName(@PathVariable UUID orgId, @PathVariable UUID userId,
+                           @RequestBody NameRequest body, @AuthenticationPrincipal AuthPrincipal principal) {
+        return team.setMemberName(orgId, principal.userId(), userId, body.name());
+    }
+
+    /** Push an in-app notification to a member ({@code userId} present) or the whole team (null). */
+    @PostMapping("/orgs/{orgId}/team/notify")
+    java.util.Map<String, Integer> notify(@PathVariable UUID orgId, @RequestBody NotifyRequest body,
+                                          @AuthenticationPrincipal AuthPrincipal principal) {
+        int sent = team.notifyTeam(orgId, principal.userId(), body.userId(), body.title(), body.message());
+        return java.util.Map.of("notified", sent);
+    }
+
     @PostMapping("/orgs/{orgId}/team/leave")
     void leave(@PathVariable UUID orgId, @AuthenticationPrincipal AuthPrincipal principal) {
         team.leave(orgId, principal.userId());
@@ -92,5 +106,11 @@ class TeamController {
     }
 
     record RoleRequest(@NotBlank String role) {
+    }
+
+    record NameRequest(String name) {
+    }
+
+    record NotifyRequest(UUID userId, @NotBlank String title, String message) {
     }
 }

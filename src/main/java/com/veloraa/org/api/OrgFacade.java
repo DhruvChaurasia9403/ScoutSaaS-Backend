@@ -35,4 +35,7 @@ public interface OrgFacade {
 
     /** Change a member's role (never the OWNER's). Authz is the caller's job. */
     void changeMemberRole(UUID organizationId, UUID userId, OrgRole role);
+
+    /** Assign a workspace-scoped display name to a member (null/blank clears it). Authz is the caller's job. */
+    void setMemberDisplayName(UUID organizationId, UUID userId, String displayName);
 }

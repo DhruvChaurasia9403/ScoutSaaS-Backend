@@ -12,6 +12,8 @@ import com.veloraa.credit.api.CreditFacade;
 import com.veloraa.discovery.api.DiscoveryFacade;
 import com.veloraa.discovery.api.LeadStage;
 import com.veloraa.discovery.api.LeadStats;
+import com.veloraa.inbox.api.GmailFacade;
+import com.veloraa.inbox.api.GmailStatus;
 import com.veloraa.intelligence.api.IntelligenceFacade;
 import com.veloraa.org.api.OrgFacade;
 import com.veloraa.org.api.OrgMemberView;
@@ -40,9 +42,11 @@ class AnalyticsService implements AnalyticsFacade {
     private final CreditFacade credit;
     private final OrgFacade orgs;
     private final UserDirectoryFacade users;
+    private final GmailFacade gmail;
 
     AnalyticsService(DiscoveryFacade discovery, IntelligenceFacade intelligence, AcquisitionFacade acquisition,
-                     ProposalFacade proposals, CreditFacade credit, OrgFacade orgs, UserDirectoryFacade users) {
+                     ProposalFacade proposals, CreditFacade credit, OrgFacade orgs, UserDirectoryFacade users,
+                     GmailFacade gmail) {
         this.discovery = discovery;
         this.intelligence = intelligence;
         this.acquisition = acquisition;
@@ -50,6 +54,7 @@ class AnalyticsService implements AnalyticsFacade {
         this.credit = credit;
         this.orgs = orgs;
         this.users = users;
+        this.gmail = gmail;
     }
 
     @Override
@@ -94,7 +99,7 @@ class AnalyticsService implements AnalyticsFacade {
         Map<UUID, Integer> caps = credit.memberCaps(organizationId);
 
         List<OrgMemberView> members = orgs.membersOf(organizationId);
-        Map<UUID, String> names = users.emailsByIds(members.stream().map(OrgMemberView::userId).toList());
+        Map<UUID, String> emails = users.emailsByIds(members.stream().map(OrgMemberView::userId).toList());
 
         List<TeamPerformanceView.MemberPerformance> rows = new ArrayList<>();
         for (OrgMemberView member : members) {
@@ -102,10 +107,20 @@ class AnalyticsService implements AnalyticsFacade {
             long sent = s == null ? 0 : s.sent();
             long replied = s == null ? 0 : s.replied();
             int rate = sent > 0 ? (int) Math.round((replied * 100.0) / sent) : 0;
+            String email = emails.getOrDefault(member.userId(), "—");
+            // Display name precedence: owner-assigned label → the user's own profile name → their email.
+            String profileName = users.findContact(member.userId())
+                    .map(UserDirectoryFacade.UserContact::name).filter(n -> n != null && !n.isBlank()).orElse(null);
+            String displayName = member.displayName() != null ? member.displayName()
+                    : profileName != null ? profileName : email;
+            GmailStatus gmailStatus = gmail.status(member.userId()); // the member's sending mailbox
             rows.add(new TeamPerformanceView.MemberPerformance(
                     member.userId(),
-                    names.getOrDefault(member.userId(), "—"),
+                    displayName,
+                    email,
                     member.role().name(),
+                    gmailStatus.connected(),
+                    gmailStatus.email(),
                     sent, replied, rate,
                     creditsUsed.getOrDefault(member.userId(), 0L),
                     caps.get(member.userId())));

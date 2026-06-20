@@ -79,8 +79,16 @@ class OrgService implements OrgFacade, OrgAccessFacade {
     @Transactional(readOnly = true)
     public List<OrgMemberView> membersOf(UUID organizationId) {
         return members.findByOrganizationId(organizationId).stream()
-                .map(member -> new OrgMemberView(member.getUserId(), member.getOrgRole()))
+                .map(member -> new OrgMemberView(member.getUserId(), member.getOrgRole(), member.getDisplayName()))
                 .toList();
+    }
+
+    @Override
+    @Transactional
+    public void setMemberDisplayName(UUID organizationId, UUID userId, String displayName) {
+        members.findByOrganizationIdAndUserId(organizationId, userId)
+                .orElseThrow(() -> AppException.notFound("That person isn't a member of this organization."))
+                .setDisplayName(displayName);
     }
 
     @Override
