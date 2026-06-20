@@ -126,8 +126,8 @@ public class BulkSendService {
     private Audit audit(UUID organizationId, BulkAudience audience) {
         LeadFilter filter = new LeadFilter(
                 audience.stage(), null, null,
-                audience.hasPhone(), audience.hasWebsite(), null,
-                audience.savedOnly() ? Boolean.TRUE : null);
+                null, audience.hasWebsite(), null,
+                audience.saved());
         Set<UUID> contacted = contactedLeadIds(organizationId);
         List<UUID> sendable = new ArrayList<>();
         int withoutEmail = 0;

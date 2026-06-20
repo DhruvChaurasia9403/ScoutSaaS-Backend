@@ -42,14 +42,13 @@ class BulkController {
     @GetMapping("/preview")
     BulkPreview preview(@PathVariable UUID orgId,
                         @RequestParam(required = false) LeadStage stage,
-                        @RequestParam(defaultValue = "false") boolean savedOnly,
-                        @RequestParam(required = false) Boolean hasPhone,
+                        @RequestParam(required = false) Boolean saved,
                         @RequestParam(required = false) Boolean hasWebsite,
                         @RequestParam(required = false) Integer limit,
                         @AuthenticationPrincipal AuthPrincipal principal) {
         orgAccess.require(orgId, principal.userId(), OrgRole.MEMBER);
         return bulk.preview(orgId, principal.userId(),
-                new BulkAudience(stage, savedOnly, hasPhone, hasWebsite, limit));
+                new BulkAudience(stage, saved, hasWebsite, limit));
     }
 
     @PostMapping
@@ -59,11 +58,9 @@ class BulkController {
         if (!subscriptions.entitled(orgId, Feature.BULK)) {
             throw AppException.forbidden("Bulk auto-send is a Pro feature — upgrade your plan to send to your whole roster at once.");
         }
-        StartRequest req = body == null ? new StartRequest(null, null, false, null, null, null) : body;
+        StartRequest req = body == null ? new StartRequest(null, null, null, null, null) : body;
         boolean notify = req.notifyOnComplete() == null || req.notifyOnComplete();
-        BulkAudience audience = new BulkAudience(
-                req.stage(), req.savedOnly() != null && req.savedOnly(),
-                req.hasPhone(), req.hasWebsite(), req.limit());
+        BulkAudience audience = new BulkAudience(req.stage(), req.saved(), req.hasWebsite(), req.limit());
         return bulk.start(orgId, principal.userId(), notify, audience);
     }
 
@@ -82,11 +79,11 @@ class BulkController {
 
     /**
      * Body for starting an auto-send. {@code notify} defaults to true when omitted; the rest describe
-     * the audience (all optional): {@code stage} restricts to one pipeline stage, {@code savedOnly}
-     * limits to starred leads, {@code hasPhone}/{@code hasWebsite} narrow by channel, and {@code limit}
-     * caps how many businesses get emailed this run.
+     * the audience (all optional): {@code stage} restricts to one pipeline stage, {@code saved}
+     * (true=saved only / false=not-saved / null=all), {@code hasWebsite} (true/false/null), and
+     * {@code limit} caps how many businesses get emailed this run.
      */
     record StartRequest(@JsonProperty("notify") Boolean notifyOnComplete, LeadStage stage,
-                        Boolean savedOnly, Boolean hasPhone, Boolean hasWebsite, Integer limit) {
+                        Boolean saved, Boolean hasWebsite, Integer limit) {
     }
 }
