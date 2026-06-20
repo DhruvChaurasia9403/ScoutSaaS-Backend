@@ -100,7 +100,7 @@ class AcquisitionService implements AcquisitionFacade {
         String senderName = sender != null ? sender.name() : null;
         String senderEmail = sender != null ? sender.email() : null;
 
-        UUID holdId = credit.hold(organizationId, OUTREACH_COST, "GENERATE_OUTREACH", orgLeadId, null);
+        UUID holdId = credit.hold(organizationId, OUTREACH_COST, "GENERATE_OUTREACH", orgLeadId, null, actorUserId);
         try {
             OutreachJson draft = generateDraft(channel, lead, analysis, senderName, senderEmail);
             if (draft.body() == null || draft.body().isBlank()) {

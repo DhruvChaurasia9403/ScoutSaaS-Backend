@@ -70,7 +70,7 @@ class ProposalService implements ProposalFacade {
                 .orElseThrow(() -> AppException.validation("Analyze the lead before creating a proposal."));
         aiUsage.enforceDailyLimit(organizationId);
 
-        UUID holdId = credit.hold(organizationId, PROPOSAL_COST, "GENERATE_PROPOSAL", orgLeadId, null);
+        UUID holdId = credit.hold(organizationId, PROPOSAL_COST, "GENERATE_PROPOSAL", orgLeadId, null, actorUserId);
         try {
             ProposalJson draft = generateDraft(lead, analysis);
             ProposalContent content = new ProposalContent(draft.summary(), draft.problems(),

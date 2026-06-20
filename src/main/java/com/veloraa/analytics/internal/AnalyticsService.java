@@ -91,6 +91,7 @@ class AnalyticsService implements AnalyticsFacade {
                 .stream().collect(java.util.stream.Collectors.toMap(
                         AcquisitionFacade.MemberOutreachStat::userId, s -> s, (a, b) -> a));
         Map<UUID, Long> creditsUsed = credit.creditsUsedByActor(organizationId);
+        Map<UUID, Integer> caps = credit.memberCaps(organizationId);
 
         List<OrgMemberView> members = orgs.membersOf(organizationId);
         Map<UUID, String> names = users.emailsByIds(members.stream().map(OrgMemberView::userId).toList());
@@ -106,7 +107,8 @@ class AnalyticsService implements AnalyticsFacade {
                     names.getOrDefault(member.userId(), "—"),
                     member.role().name(),
                     sent, replied, rate,
-                    creditsUsed.getOrDefault(member.userId(), 0L)));
+                    creditsUsed.getOrDefault(member.userId(), 0L),
+                    caps.get(member.userId())));
         }
         // Most active first (by emails sent, then replies) so the busiest members surface at the top.
         rows.sort(Comparator

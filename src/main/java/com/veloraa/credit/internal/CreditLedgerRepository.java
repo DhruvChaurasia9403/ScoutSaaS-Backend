@@ -35,6 +35,15 @@ interface CreditLedgerRepository extends JpaRepository<CreditLedgerEntry, UUID> 
             + "group by e.actorUserId")
     List<ActorUsage> usageByActor(@Param("walletId") UUID walletId);
 
+    /** Reserved-or-spent by one actor since a cutoff (HOLDs that aren't released) — for cap checks. */
+    @Query("select coalesce(-sum(e.amount), 0) from CreditLedgerEntry e "
+            + "where e.walletId = :walletId and e.actorUserId = :actorId "
+            + "and e.type = com.veloraa.credit.internal.LedgerType.HOLD "
+            + "and e.holdStatus <> com.veloraa.credit.internal.HoldStatus.RELEASED "
+            + "and e.createdAt >= :since")
+    long sumActorReservedSince(@Param("walletId") UUID walletId, @Param("actorId") UUID actorId,
+                               @Param("since") Instant since);
+
     interface ActorUsage {
         UUID getActorId();
 

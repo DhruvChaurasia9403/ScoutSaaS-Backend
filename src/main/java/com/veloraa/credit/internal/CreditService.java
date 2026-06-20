@@ -22,14 +22,20 @@ import java.util.UUID;
 @Service
 class CreditService implements CreditFacade {
 
+    /** Per-member caps measure a rolling window so they reset naturally (no period bookkeeping). */
+    private static final int CAP_WINDOW_DAYS = 30;
+
     private final CreditWalletRepository wallets;
     private final CreditLotRepository lots;
     private final CreditLedgerRepository ledger;
+    private final MemberCreditCapRepository memberCaps;
 
-    CreditService(CreditWalletRepository wallets, CreditLotRepository lots, CreditLedgerRepository ledger) {
+    CreditService(CreditWalletRepository wallets, CreditLotRepository lots, CreditLedgerRepository ledger,
+                  MemberCreditCapRepository memberCaps) {
         this.wallets = wallets;
         this.lots = lots;
         this.ledger = ledger;
+        this.memberCaps = memberCaps;
     }
 
     @Override
@@ -65,6 +71,13 @@ class CreditService implements CreditFacade {
     @Transactional
     public UUID hold(UUID organizationId, int amount, String referenceType, UUID referenceId,
                      String idempotencyKey) {
+        return hold(organizationId, amount, referenceType, referenceId, idempotencyKey, null);
+    }
+
+    @Override
+    @Transactional
+    public UUID hold(UUID organizationId, int amount, String referenceType, UUID referenceId,
+                     String idempotencyKey, UUID actorUserId) {
         if (amount <= 0) {
             throw AppException.validation("Hold amount must be positive.");
         }
@@ -77,12 +90,32 @@ class CreditService implements CreditFacade {
         CreditWallet wallet = wallets.lockByOrganizationId(organizationId)
                 .orElseThrow(() -> AppException.insufficientCredits(amount, 0));
 
+        enforceMemberCap(organizationId, wallet.getId(), actorUserId, amount);
+
         List<LotAllocation> allocations = allocateFifo(wallet.getId(), amount);
         CreditLedgerEntry hold = CreditLedgerEntry.hold(
-                wallet.getId(), amount, referenceType, referenceId, idempotencyKey, allocations);
+                wallet.getId(), amount, referenceType, referenceId, idempotencyKey, actorUserId, allocations);
         ledger.save(hold);
         wallet.addToCachedBalance(-amount);
         return hold.getId();
+    }
+
+    /** Block the spend if this member would exceed their owner-set rolling-30-day cap. */
+    private void enforceMemberCap(UUID organizationId, UUID walletId, UUID actorUserId, int amount) {
+        if (actorUserId == null) {
+            return; // org-level / system spend — no per-member cap
+        }
+        memberCaps.findByOrganizationIdAndUserId(organizationId, actorUserId).ifPresent(cap -> {
+            if (cap.getMonthlyCap() <= 0) {
+                return; // 0 = unlimited
+            }
+            Instant since = Instant.now().minus(CAP_WINDOW_DAYS, ChronoUnit.DAYS);
+            long used = ledger.sumActorReservedSince(walletId, actorUserId, since);
+            if (used + amount > cap.getMonthlyCap()) {
+                throw AppException.forbidden("You've reached your team credit limit ("
+                        + cap.getMonthlyCap() + "/30 days). Ask your workspace owner to raise it.");
+            }
+        });
     }
 
     @Override
@@ -153,6 +186,33 @@ class CreditService implements CreditFacade {
                 lots.sumAmountBySource(CreditSource.PURCHASE),
                 ledger.sumConsumedPlatform(),
                 lots.sumRemainingPlatform());
+    }
+
+    @Override
+    @Transactional
+    public void setMemberCap(UUID organizationId, UUID userId, Integer monthlyCap) {
+        MemberCreditCap existing = memberCaps.findByOrganizationIdAndUserId(organizationId, userId).orElse(null);
+        if (monthlyCap == null || monthlyCap <= 0) {
+            if (existing != null) {
+                memberCaps.delete(existing); // clear the cap → unlimited
+            }
+            return;
+        }
+        if (existing == null) {
+            memberCaps.save(new MemberCreditCap(organizationId, userId, monthlyCap));
+        } else {
+            existing.setMonthlyCap(monthlyCap);
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Map<UUID, Integer> memberCaps(UUID organizationId) {
+        java.util.Map<UUID, Integer> caps = new java.util.HashMap<>();
+        for (MemberCreditCap cap : memberCaps.findByOrganizationId(organizationId)) {
+            caps.put(cap.getUserId(), cap.getMonthlyCap());
+        }
+        return caps;
     }
 
     @Override
