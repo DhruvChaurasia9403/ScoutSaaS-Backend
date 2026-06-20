@@ -11,8 +11,11 @@ public interface TeamFacade {
     /** Members + pending invites + seat usage for the org (any member may view). */
     TeamView view(UUID organizationId);
 
-    /** Invite an email to join the org in {@code role}; enforces the plan's seat limit. ADMIN+. */
-    TeamView invite(UUID organizationId, UUID actorUserId, String email, String role);
+    /**
+     * Invite an email to join the org in {@code role}; enforces the plan's seat limit. ADMIN+.
+     * Returns the refreshed team + the raw invite token so the UI can offer a shareable link.
+     */
+    InviteResult invite(UUID organizationId, UUID actorUserId, String email, String role);
 
     /** Revoke an outstanding invite. ADMIN+. */
     TeamView revokeInvite(UUID organizationId, UUID actorUserId, UUID inviteId);
