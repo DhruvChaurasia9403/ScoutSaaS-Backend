@@ -60,6 +60,12 @@ class UserDirectoryService implements UserDirectoryFacade {
 
     @Override
     @Transactional(readOnly = true)
+    public List<UUID> adminUserIds() {
+        return users.findAdminIds();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<UserContact> allContacts() {
         // Loads every user — fine at current scale; page this if the user base grows large.
         return users.findAll().stream()

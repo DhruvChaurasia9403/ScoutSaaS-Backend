@@ -1,6 +1,9 @@
 package com.veloraa.acquisition.internal;
 
 import com.veloraa.acquisition.api.OutreachStatus;
+import com.veloraa.alerts.api.AlertCategory;
+import com.veloraa.alerts.api.AlertFacade;
+import com.veloraa.alerts.api.AlertSeverity;
 import com.veloraa.crm.api.CrmFacade;
 import com.veloraa.discovery.api.DiscoveryFacade;
 import com.veloraa.followup.api.FollowupFacade;
@@ -58,10 +61,11 @@ class ReplySyncService {
     private final CrmFacade crm;
     private final SuppressionFacade suppression;
     private final DiscoveryFacade discovery;
+    private final AlertFacade alerts;
     private final int lookbackDays;
 
     ReplySyncService(OutreachMessageRepository messages, GmailFacade gmail, FollowupFacade followups,
-                     CrmFacade crm, SuppressionFacade suppression, DiscoveryFacade discovery,
+                     CrmFacade crm, SuppressionFacade suppression, DiscoveryFacade discovery, AlertFacade alerts,
                      @Value("${veloraa.replysync.lookback-days:30}") int lookbackDays) {
         this.messages = messages;
         this.gmail = gmail;
@@ -69,6 +73,7 @@ class ReplySyncService {
         this.crm = crm;
         this.suppression = suppression;
         this.discovery = discovery;
+        this.alerts = alerts;
         this.lookbackDays = lookbackDays;
     }
 
@@ -131,6 +136,8 @@ class ReplySyncService {
         }
         message.markReplied(reply.receivedAt(), reply.fromEmail(), reply.snippet());
         messages.save(message);
+        alerts.toOrgMembers(message.getOrganizationId(), null, AlertCategory.OUTREACH, AlertSeverity.SUCCESS,
+                "LEAD_REPLIED", "A lead replied", reply.fromEmail() + " replied to your outreach.", "/inbox");
     }
 
     /**
@@ -155,6 +162,8 @@ class ReplySyncService {
                 "Email to " + deadAddress + " bounced (address/domain not found).");
         message.markBounced(reply.fromEmail(), reply.snippet());
         messages.save(message);
+        alerts.toOrgMembers(org, null, AlertCategory.OUTREACH, AlertSeverity.WARNING, "LEAD_BOUNCED",
+                "An email bounced", "Couldn't deliver to " + deadAddress + " — we've removed that address.", "/inbox");
     }
 
     private static boolean looksLikeBounce(ReplyInfo reply) {

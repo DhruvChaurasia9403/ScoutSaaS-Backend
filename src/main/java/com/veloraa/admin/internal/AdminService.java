@@ -6,6 +6,9 @@ import com.veloraa.admin.api.AdminOrgDetailView;
 import com.veloraa.admin.api.AdminOrgRow;
 import com.veloraa.admin.api.PlatformStatsView;
 import com.veloraa.admin.api.AdminGeoView;
+import com.veloraa.alerts.api.AlertCategory;
+import com.veloraa.alerts.api.AlertFacade;
+import com.veloraa.alerts.api.AlertSeverity;
 import com.veloraa.analytics.api.AnalyticsFacade;
 import com.veloraa.auth.api.UserDirectoryFacade;
 import com.veloraa.credit.api.CreditFacade;
@@ -44,10 +47,11 @@ class AdminService implements AdminFacade {
     private final DiscoveryFacade discovery;
     private final SupportFacade support;
     private final SubscriptionFacade subscriptions;
+    private final AlertFacade alerts;
 
     AdminService(OrgFacade orgs, UserDirectoryFacade users, CreditFacade credit, AnalyticsFacade analytics,
                  NotificationFacade notifications, DiscoveryFacade discovery, SupportFacade support,
-                 SubscriptionFacade subscriptions) {
+                 SubscriptionFacade subscriptions, AlertFacade alerts) {
         this.orgs = orgs;
         this.users = users;
         this.credit = credit;
@@ -56,11 +60,19 @@ class AdminService implements AdminFacade {
         this.discovery = discovery;
         this.support = support;
         this.subscriptions = subscriptions;
+        this.alerts = alerts;
     }
 
     @Override
     public PlatformStatsView platformStats() {
-        return new PlatformStatsView(orgs.listAllOrganizations().size(), users.userCount());
+        CreditFacade.PlatformCreditStats creditStats = credit.platformCreditStats();
+        return new PlatformStatsView(
+                orgs.listAllOrganizations().size(),
+                users.userCount(),
+                discovery.totalBusinesses(),
+                creditStats.purchased(),
+                creditStats.consumed(),
+                creditStats.outstanding());
     }
 
     @Override
@@ -147,9 +159,13 @@ class AdminService implements AdminFacade {
                     .filter(member -> member.role() == OrgRole.OWNER)
                     .findFirst()
                     .map(OrgMemberView::userId)
-                    .flatMap(users::findContact)
-                    .ifPresent(owner -> notifications.sendCreditsGranted(
-                            owner.email(), owner.name(), amount, reason));
+                    .ifPresent(ownerId -> {
+                        alerts.toUser(ownerId, organizationId, AlertCategory.BILLING, AlertSeverity.SUCCESS,
+                                "CREDITS_GRANTED", amount + " credits added",
+                                reason == null || reason.isBlank() ? "Credits were added to your workspace." : reason, null);
+                        users.findContact(ownerId).ifPresent(owner ->
+                                notifications.sendCreditsGranted(owner.email(), owner.name(), amount, reason));
+                    });
         }
     }
 }

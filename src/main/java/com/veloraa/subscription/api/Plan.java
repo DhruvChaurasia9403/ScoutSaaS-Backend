@@ -14,7 +14,7 @@ public enum Plan {
     FREE       ("Free",        0,     50,    50,   1,    100,    EnumSet.noneOf(Feature.class)),
     FREELANCER ("Freelancer",  1500,  500,   250,  1,    1000,   EnumSet.of(Feature.GMAIL_SEND)),
     PRO        ("Pro",         3900,  2000,  700,  2,    5000,   EnumSet.of(Feature.GMAIL_SEND, Feature.FOLLOWUPS, Feature.BULK)),
-    AGENCY     ("Agency",      9900,  8000,  2000, 5,    20000,  EnumSet.of(Feature.GMAIL_SEND, Feature.FOLLOWUPS, Feature.BULK)),
+    AGENCY     ("Agency",      9900,  8000,  2000, 5,    20000,  EnumSet.of(Feature.GMAIL_SEND, Feature.FOLLOWUPS, Feature.BULK, Feature.TEAM_ANALYTICS)),
     SCALE      ("Scale",       24900, 25000, 6000, 25,   100000, EnumSet.allOf(Feature.class));
 
     private final String displayName;

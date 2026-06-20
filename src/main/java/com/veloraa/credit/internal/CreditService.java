@@ -146,6 +146,29 @@ class CreditService implements CreditFacade {
         }
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public CreditFacade.PlatformCreditStats platformCreditStats() {
+        return new CreditFacade.PlatformCreditStats(
+                lots.sumAmountBySource(CreditSource.PURCHASE),
+                ledger.sumConsumedPlatform(),
+                lots.sumRemainingPlatform());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Map<UUID, Long> creditsUsedByActor(UUID organizationId) {
+        return wallets.findByOrganizationId(organizationId)
+                .map(wallet -> {
+                    java.util.Map<UUID, Long> usage = new java.util.HashMap<>();
+                    for (CreditLedgerRepository.ActorUsage row : ledger.usageByActor(wallet.getId())) {
+                        usage.put(row.getActorId(), row.getUsed());
+                    }
+                    return usage;
+                })
+                .orElseGet(java.util.Map::of);
+    }
+
     /**
      * Consume {@code amount} credits from the wallet's lots, soonest expiry first.
      * The caller MUST already hold the wallet lock so this is serialized. Throws

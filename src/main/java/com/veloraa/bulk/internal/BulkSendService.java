@@ -4,6 +4,9 @@ import com.veloraa.acquisition.api.AcquisitionFacade;
 import com.veloraa.acquisition.api.InboxThreadView;
 import com.veloraa.acquisition.api.OutreachChannel;
 import com.veloraa.acquisition.api.OutreachView;
+import com.veloraa.alerts.api.AlertCategory;
+import com.veloraa.alerts.api.AlertFacade;
+import com.veloraa.alerts.api.AlertSeverity;
 import com.veloraa.auth.api.UserDirectoryFacade;
 import com.veloraa.bulk.api.BulkAudience;
 import com.veloraa.bulk.api.BulkJobView;
@@ -56,11 +59,12 @@ public class BulkSendService {
     private final CreditFacade credit;
     private final UserDirectoryFacade userDirectory;
     private final NotificationFacade notifications;
+    private final AlertFacade alerts;
 
     BulkSendService(BulkJobStore store, BulkProperties properties, DiscoveryFacade discovery,
                     AcquisitionFacade acquisition, IntelligenceFacade intelligence, GmailFacade gmail,
                     SuppressionFacade suppression, ContactPolicyFacade contactPolicy, CreditFacade credit,
-                    UserDirectoryFacade userDirectory, NotificationFacade notifications) {
+                    UserDirectoryFacade userDirectory, NotificationFacade notifications, AlertFacade alerts) {
         this.store = store;
         this.properties = properties;
         this.discovery = discovery;
@@ -72,6 +76,7 @@ public class BulkSendService {
         this.credit = credit;
         this.userDirectory = userDirectory;
         this.notifications = notifications;
+        this.alerts = alerts;
     }
 
     // ---- API (called by the controller) ---------------------------------------
@@ -126,8 +131,8 @@ public class BulkSendService {
     private Audit audit(UUID organizationId, BulkAudience audience) {
         LeadFilter filter = new LeadFilter(
                 audience.stage(), null, null,
-                audience.hasPhone(), audience.hasWebsite(), null,
-                audience.savedOnly() ? Boolean.TRUE : null);
+                null, audience.hasWebsite(), null,
+                audience.saved());
         Set<UUID> contacted = contactedLeadIds(organizationId);
         List<UUID> sendable = new ArrayList<>();
         int withoutEmail = 0;
@@ -224,12 +229,21 @@ public class BulkSendService {
             }
         }
         BulkJobStore.FinishResult finish = store.finishIfDone(jobId);
-        if (finish.finished() && finish.shouldNotify()) {
+        if (finish.finished()) {
             int sent = finish.sent();
             int skipped = finish.skipped();
             int failed = finish.failed();
-            userDirectory.findContact(run.userId()).ifPresent(contact ->
-                    notifications.sendBulkComplete(contact.email(), contact.name(), sent, skipped, failed));
+            // The in-app notification ALWAYS fires on completion — it's the reliable record (and the
+            // email may be off, or paused/undelivered). The email is gated by the user's "email me" choice.
+            alerts.toUser(run.userId(), run.organizationId(), AlertCategory.OUTREACH,
+                    failed > 0 ? AlertSeverity.WARNING : AlertSeverity.SUCCESS, "BULK_COMPLETE",
+                    "Auto-send finished",
+                    sent + " sent" + (skipped > 0 ? ", " + skipped + " skipped" : "")
+                            + (failed > 0 ? ", " + failed + " failed" : "") + ".", "/inbox");
+            if (finish.shouldNotify()) {
+                userDirectory.findContact(run.userId()).ifPresent(contact ->
+                        notifications.sendBulkComplete(contact.email(), contact.name(), sent, skipped, failed));
+            }
         }
     }
 

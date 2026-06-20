@@ -7,6 +7,7 @@ import com.veloraa.admin.api.AdminOrgRow;
 import com.veloraa.admin.api.PlatformStatsView;
 import com.veloraa.auth.api.AuthPrincipal;
 import com.veloraa.auth.api.PlatformRole;
+import com.veloraa.mail.api.MailControlFacade;
 import com.veloraa.shared.error.AppException;
 import com.veloraa.support.api.TicketStatus;
 import com.veloraa.support.api.TicketView;
@@ -30,9 +31,11 @@ import java.util.UUID;
 class AdminController {
 
     private final AdminFacade admin;
+    private final MailControlFacade mailControl;
 
-    AdminController(AdminFacade admin) {
+    AdminController(AdminFacade admin, MailControlFacade mailControl) {
         this.admin = admin;
+        this.mailControl = mailControl;
     }
 
     @GetMapping("/stats")
@@ -91,6 +94,21 @@ class AdminController {
         return Map.of("recipients", recipients);
     }
 
+    /** Operator kill-switch for outbound platform email (in-app notifications keep working). */
+    @GetMapping("/mail-control")
+    Map<String, Boolean> mailControl(@AuthenticationPrincipal AuthPrincipal principal) {
+        requireAdmin(principal);
+        return Map.of("emailsPaused", mailControl.emailsPaused());
+    }
+
+    @PostMapping("/mail-control")
+    Map<String, Boolean> setMailControl(@RequestBody MailControlRequest request,
+                                        @AuthenticationPrincipal AuthPrincipal principal) {
+        requireAdmin(principal);
+        mailControl.setEmailsPaused(request.paused());
+        return Map.of("emailsPaused", mailControl.emailsPaused());
+    }
+
     private static void requireAdmin(AuthPrincipal principal) {
         if (principal == null || principal.role() != PlatformRole.ADMIN) {
             throw AppException.forbidden("Platform admin access required.");
@@ -104,5 +122,8 @@ class AdminController {
     }
 
     record UpdateTicketRequest(TicketStatus status) {
+    }
+
+    record MailControlRequest(boolean paused) {
     }
 }

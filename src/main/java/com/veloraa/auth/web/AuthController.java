@@ -50,18 +50,15 @@ class AuthController {
     private final UserGeoService userGeo;
     private final AuthProperties properties;
     private final com.veloraa.config.ClientIpResolver clientIpResolver;
-    private final com.veloraa.config.TurnstileService turnstile;
     private final SecureRandom random = new SecureRandom();
 
     AuthController(AuthService authService, PasswordAuthService passwordAuth, UserGeoService userGeo,
-                   AuthProperties properties, com.veloraa.config.ClientIpResolver clientIpResolver,
-                   com.veloraa.config.TurnstileService turnstile) {
+                   AuthProperties properties, com.veloraa.config.ClientIpResolver clientIpResolver) {
         this.authService = authService;
         this.passwordAuth = passwordAuth;
         this.userGeo = userGeo;
         this.properties = properties;
         this.clientIpResolver = clientIpResolver;
-        this.turnstile = turnstile;
     }
 
     @GetMapping("/google")
@@ -149,7 +146,7 @@ class AuthController {
 
     @PostMapping("/register")
     ResponseEntity<MessageResponse> register(@Valid @RequestBody RegisterRequest body, HttpServletRequest request) {
-        requireHuman(body.turnstileToken(), request);
+        rejectIfBot(body.website());
         passwordAuth.register(body.email(), body.name(), body.password());
         return ResponseEntity.accepted().body(GENERIC); // generic: never reveal whether the email existed
     }
@@ -167,7 +164,7 @@ class AuthController {
 
     @PostMapping("/login")
     ResponseEntity<TokenResponse> login(@Valid @RequestBody LoginRequest body, HttpServletRequest request) {
-        requireHuman(body.turnstileToken(), request);
+        rejectIfBot(body.website());
         return withSession(passwordAuth.login(body.email(), body.password()));
     }
 
@@ -190,10 +187,15 @@ class AuthController {
 
     // ---- helpers --------------------------------------------------------------
 
-    /** Reject the request unless the Turnstile token checks out (a no-op when Turnstile is unconfigured). */
-    private void requireHuman(String turnstileToken, HttpServletRequest request) {
-        if (!turnstile.verify(turnstileToken, clientIpResolver.resolve(request))) {
-            throw AppException.validation("Couldn't verify you're human. Please complete the challenge and try again.");
+    /**
+     * Honeypot bot guard: {@code website} is a hidden field no human ever sees or fills. If it carries
+     * any value the submission is an automated form-filler, so we reject it. Real abuse protection on
+     * these endpoints comes from the per-IP rate limiter + required email verification; this just swats
+     * the dumb bots that Turnstile used to (without a third-party challenge that can break or annoy users).
+     */
+    private void rejectIfBot(String honeypot) {
+        if (honeypot != null && !honeypot.isBlank()) {
+            throw AppException.validation("Request rejected.");
         }
     }
 
@@ -246,11 +248,12 @@ class AuthController {
     record MessageResponse(String message) {
     }
 
+    // `website` is the honeypot field (hidden in the UI; only bots fill it).
     record RegisterRequest(@NotBlank @Email String email, @NotBlank String name, @NotBlank String password,
-                           String turnstileToken) {
+                           String website) {
     }
 
-    record LoginRequest(@NotBlank String email, @NotBlank String password, String turnstileToken) {
+    record LoginRequest(@NotBlank String email, @NotBlank String password, String website) {
     }
 
     record EmailBody(@NotBlank @Email String email) {

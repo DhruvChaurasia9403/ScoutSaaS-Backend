@@ -166,6 +166,14 @@ class AcquisitionService implements AcquisitionFacade {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<MemberOutreachStat> memberOutreachStats(UUID organizationId) {
+        return messages.memberStats(organizationId).stream()
+                .map(s -> new MemberOutreachStat(s.getUserId(), s.getSent(), s.getReplied()))
+                .toList();
+    }
+
+    @Override
     @Transactional
     public OutreachView update(UUID organizationId, UUID messageId, String subject, String body) {
         if (body == null || body.isBlank()) {

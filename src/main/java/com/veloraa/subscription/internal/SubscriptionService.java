@@ -1,5 +1,8 @@
 package com.veloraa.subscription.internal;
 
+import com.veloraa.alerts.api.AlertCategory;
+import com.veloraa.alerts.api.AlertFacade;
+import com.veloraa.alerts.api.AlertSeverity;
 import com.veloraa.auth.api.UserDirectoryFacade;
 import com.veloraa.credit.api.CreditFacade;
 import com.veloraa.credit.api.CreditSource;
@@ -44,6 +47,7 @@ class SubscriptionService implements SubscriptionFacade {
     private final UserDirectoryFacade users;
     private final NotificationFacade notifications;
     private final OrgFacade orgs;
+    private final AlertFacade alerts;
 
     /** When false, every feature is entitled — lets tests exercise send/follow-up flows without a paid plan. */
     @Value("${veloraa.subscription.enforce-gates:true}")
@@ -51,7 +55,8 @@ class SubscriptionService implements SubscriptionFacade {
 
     SubscriptionService(SubscriptionRepository subscriptions, CreditFacade credit,
                         PlanConfigRepository planConfigs, OfferRepository offers,
-                        UserDirectoryFacade users, NotificationFacade notifications, OrgFacade orgs) {
+                        UserDirectoryFacade users, NotificationFacade notifications, OrgFacade orgs,
+                        AlertFacade alerts) {
         this.subscriptions = subscriptions;
         this.credit = credit;
         this.planConfigs = planConfigs;
@@ -59,6 +64,7 @@ class SubscriptionService implements SubscriptionFacade {
         this.users = users;
         this.notifications = notifications;
         this.orgs = orgs;
+        this.alerts = alerts;
     }
 
     // ── effective price/credits (admin override or enum default) ──────────────────
@@ -145,6 +151,10 @@ class SubscriptionService implements SubscriptionFacade {
         sub.setPeriod(now, now.plus(PERIOD_DAYS, ChronoUnit.DAYS));
         grantAllowance(sub, target);
         log.info("Org {} assigned plan {} by {}", organizationId, target.name(), actorUserId);
+        alerts.toOrgMembers(organizationId, null, AlertCategory.ACCOUNT, AlertSeverity.SUCCESS, "PLAN_CHANGED",
+                "You're now on " + target.displayName(),
+                "Your workspace plan is " + target.displayName() + " — " + target.monthlyCredits()
+                        + " credits/month.", "/settings");
     }
 
     @Override
@@ -256,9 +266,13 @@ class SubscriptionService implements SubscriptionFacade {
                     .filter(member -> member.role() == OrgRole.OWNER)
                     .findFirst()
                     .map(OrgMemberView::userId)
-                    .flatMap(users::findContact)
-                    .ifPresent(owner -> notifications.sendRenewalReminder(
-                            owner.email(), owner.name(), plan.displayName(), daysLeft, renewsOn, balance));
+                    .ifPresent(ownerId -> {
+                        alerts.toUser(ownerId, sub.getOrganizationId(), AlertCategory.BILLING, AlertSeverity.WARNING,
+                                "RENEWAL_REMINDER", "Your plan renews in " + daysLeft + " day" + (daysLeft == 1 ? "" : "s"),
+                                plan.displayName() + " renews on " + renewsOn + "; unused credits reset then.", "/settings");
+                        users.findContact(ownerId).ifPresent(owner -> notifications.sendRenewalReminder(
+                                owner.email(), owner.name(), plan.displayName(), daysLeft, renewsOn, balance));
+                    });
         }
         if (!soon.isEmpty()) {
             log.info("Sent {} renewal reminder(s)", soon.size());

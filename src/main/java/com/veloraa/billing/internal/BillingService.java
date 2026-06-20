@@ -43,10 +43,12 @@ class BillingService implements BillingFacade {
     private final ObjectMapper objectMapper;
     private final UserDirectoryFacade users;
     private final NotificationFacade notifications;
+    private final com.veloraa.alerts.api.AlertFacade alerts;
 
     BillingService(CreditPackRepository packs, PaymentRepository payments, RazorpayClient razorpay,
                    CreditFacade credit, BillingProperties properties, ObjectMapper objectMapper,
-                   UserDirectoryFacade users, NotificationFacade notifications) {
+                   UserDirectoryFacade users, NotificationFacade notifications,
+                   com.veloraa.alerts.api.AlertFacade alerts) {
         this.packs = packs;
         this.payments = payments;
         this.razorpay = razorpay;
@@ -55,6 +57,7 @@ class BillingService implements BillingFacade {
         this.objectMapper = objectMapper;
         this.users = users;
         this.notifications = notifications;
+        this.alerts = alerts;
     }
 
     @Override
@@ -147,13 +150,25 @@ class BillingService implements BillingFacade {
         log.info("Granted {} credits to org {} for order {}.",
                 payment.getCredits(), payment.getOrganizationId(), orderId);
 
-        // Email the buyer a receipt after the grant commits (best-effort).
+        // Email the buyer a receipt + record in-app notifications after the grant commits (best-effort).
         UUID buyerId = payment.getUserId();
+        UUID org = payment.getOrganizationId();
+        int credits = payment.getCredits();
+        String packCode = payment.getPackCode();
         NotificationFacade.Receipt receipt = new NotificationFacade.Receipt(
-                payment.getPackCode(), payment.getCredits(), payment.getAmountMinor(),
+                packCode, credits, payment.getAmountMinor(),
                 payment.getCurrency(), payment.getProviderPaymentId());
-        AfterCommit.run(() -> users.findContact(buyerId).ifPresent(buyer ->
-                notifications.sendPaymentReceipt(buyer.email(), buyer.name(), receipt)));
+        java.util.List<UUID> adminIds = users.adminUserIds();
+        AfterCommit.run(() -> {
+            users.findContact(buyerId).ifPresent(buyer ->
+                    notifications.sendPaymentReceipt(buyer.email(), buyer.name(), receipt));
+            alerts.toOrgMembers(org, null, com.veloraa.alerts.api.AlertCategory.BILLING,
+                    com.veloraa.alerts.api.AlertSeverity.SUCCESS, "CREDITS_PURCHASED",
+                    credits + " credits added", "Your " + packCode + " purchase is complete.", null);
+            alerts.toUsers(adminIds, null, com.veloraa.alerts.api.AlertCategory.PLATFORM,
+                    com.veloraa.alerts.api.AlertSeverity.SUCCESS, "PURCHASE",
+                    "New purchase", credits + " credits (" + packCode + ") were bought.", "/admin");
+        });
         return payment;
     }
 }

@@ -23,6 +23,9 @@ public interface UserDirectoryFacade {
     /** Total registered users (for platform stats). */
     long userCount();
 
+    /** Ids of all platform-admin users (for operator/admin notification fan-out). */
+    List<UUID> adminUserIds();
+
     /** Every registered user's contact (email + name) — for platform-wide operator broadcasts (admin use). */
     List<UserContact> allContacts();
 

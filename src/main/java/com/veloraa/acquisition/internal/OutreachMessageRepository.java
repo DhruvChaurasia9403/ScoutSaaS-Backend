@@ -34,4 +34,22 @@ interface OutreachMessageRepository extends JpaRepository<OutreachMessage, UUID>
             + "where m.organizationId = :org and m.status in :statuses")
     long countDistinctOrgLeadsByStatusIn(@Param("org") UUID organizationId,
                                          @Param("statuses") Collection<OutreachStatus> statuses);
+
+    /** Per-member outreach counts within an org: messages actually dispatched + how many got a reply. */
+    @Query("select m.sentByUserId as userId, "
+            + "sum(case when m.status in (com.veloraa.acquisition.api.OutreachStatus.SENT, "
+            + "com.veloraa.acquisition.api.OutreachStatus.REPLIED, "
+            + "com.veloraa.acquisition.api.OutreachStatus.BOUNCED) then 1 else 0 end) as sent, "
+            + "sum(case when m.status = com.veloraa.acquisition.api.OutreachStatus.REPLIED then 1 else 0 end) as replied "
+            + "from OutreachMessage m where m.organizationId = :org and m.sentByUserId is not null "
+            + "group by m.sentByUserId")
+    List<MemberStat> memberStats(@Param("org") UUID organizationId);
+
+    interface MemberStat {
+        UUID getUserId();
+
+        long getSent();
+
+        long getReplied();
+    }
 }
