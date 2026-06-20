@@ -65,7 +65,14 @@ class AdminService implements AdminFacade {
 
     @Override
     public PlatformStatsView platformStats() {
-        return new PlatformStatsView(orgs.listAllOrganizations().size(), users.userCount());
+        CreditFacade.PlatformCreditStats creditStats = credit.platformCreditStats();
+        return new PlatformStatsView(
+                orgs.listAllOrganizations().size(),
+                users.userCount(),
+                discovery.totalBusinesses(),
+                creditStats.purchased(),
+                creditStats.consumed(),
+                creditStats.outstanding());
     }
 
     @Override

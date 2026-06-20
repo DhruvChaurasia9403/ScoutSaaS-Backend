@@ -6,4 +6,7 @@ import java.util.UUID;
 public interface AnalyticsFacade {
 
     DashboardView dashboard(UUID organizationId);
+
+    /** Org funnel + per-member activity breakdown (Agency/Scale team monitoring). */
+    TeamPerformanceView teamPerformance(UUID organizationId);
 }

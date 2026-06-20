@@ -11,5 +11,7 @@ public enum Feature {
     /** Programmatic REST/MCP access via PATs. */
     API,
     /** White-label / multiple sending domains. */
-    WHITE_LABEL
+    WHITE_LABEL,
+    /** Team performance dashboard — per-member activity monitoring (Agency/Scale). */
+    TEAM_ANALYTICS
 }

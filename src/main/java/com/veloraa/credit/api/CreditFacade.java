@@ -1,6 +1,7 @@
 package com.veloraa.credit.api;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -49,4 +50,18 @@ public interface CreditFacade {
      * deducts FIFO. A non-blank {@code reason} is required and recorded on the ledger.
      */
     void adminAdjust(UUID organizationId, int amount, String reason, UUID actorUserId);
+
+    /** Platform-wide credit totals for the admin monitor: bought, used, and still outstanding. */
+    PlatformCreditStats platformCreditStats();
+
+    /** Credits CONSUMED (captured holds) by each acting user within an org — for team performance. */
+    Map<UUID, Long> creditsUsedByActor(UUID organizationId);
+
+    /**
+     * @param purchased   credits ever bought via packs (lot source = PURCHASE)
+     * @param consumed    credits spent on operations (captured holds) across the platform
+     * @param outstanding credits currently live (sum of remaining across all lots)
+     */
+    record PlatformCreditStats(long purchased, long consumed, long outstanding) {
+    }
 }

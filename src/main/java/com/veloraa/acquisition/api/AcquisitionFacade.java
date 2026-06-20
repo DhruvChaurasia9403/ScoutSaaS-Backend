@@ -30,4 +30,11 @@ public interface AcquisitionFacade {
 
     /** Send/reply rollup for the org (for analytics). */
     OutreachStats outreachStats(UUID organizationId);
+
+    /** Per-team-member outreach activity within an org (for the team performance dashboard). */
+    List<MemberOutreachStat> memberOutreachStats(UUID organizationId);
+
+    /** One team member's outreach counts: messages dispatched and how many got a reply. */
+    record MemberOutreachStat(UUID userId, long sent, long replied) {
+    }
 }
