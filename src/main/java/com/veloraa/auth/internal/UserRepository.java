@@ -19,6 +19,10 @@ interface UserRepository extends JpaRepository<User, UUID> {
 
     Optional<User> findByReferralCode(String referralCode);
 
+    /** Ids of all platform-admin users (for operator notification fan-out). */
+    @Query("select u.id from User u where u.platformRole = com.veloraa.auth.api.PlatformRole.ADMIN")
+    List<UUID> findAdminIds();
+
     /** Store a user's approximate location (its own transaction; called off the request thread). */
     @Modifying
     @Transactional

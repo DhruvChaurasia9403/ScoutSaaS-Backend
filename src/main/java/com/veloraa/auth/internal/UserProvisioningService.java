@@ -1,5 +1,8 @@
 package com.veloraa.auth.internal;
 
+import com.veloraa.alerts.api.AlertCategory;
+import com.veloraa.alerts.api.AlertFacade;
+import com.veloraa.alerts.api.AlertSeverity;
 import com.veloraa.auth.api.PlatformRole;
 import com.veloraa.credit.api.CreditFacade;
 import com.veloraa.credit.api.CreditSource;
@@ -30,15 +33,18 @@ public class UserProvisioningService {
     private final NotificationFacade notifications;
     private final ReferralService referrals;
     private final AuthProperties properties;
+    private final AlertFacade alerts;
 
     UserProvisioningService(UserRepository users, OrgFacade organizations, CreditFacade credits,
-                            NotificationFacade notifications, ReferralService referrals, AuthProperties properties) {
+                            NotificationFacade notifications, ReferralService referrals, AuthProperties properties,
+                            AlertFacade alerts) {
         this.users = users;
         this.organizations = organizations;
         this.credits = credits;
         this.notifications = notifications;
         this.referrals = referrals;
         this.properties = properties;
+        this.alerts = alerts;
     }
 
     @Transactional
@@ -94,11 +100,19 @@ public class UserProvisioningService {
                 Instant.now().plus(properties.getSignupBonusTtl()),
                 "signup-bonus:" + user.getId());
 
-        // First-time provisioning => welcome email (after commit, best-effort). Covers
-        // both Google first sign-in and email/password verification.
+        // First-time provisioning => welcome email + a "new signup" alert for platform admins
+        // (after commit, best-effort). Covers both Google first sign-in and email/password verification.
         String to = user.getEmail();
         String name = user.getName();
-        AfterCommit.run(() -> notifications.sendWelcome(to, name));
+        UUID newUserId = user.getId();
+        String who = (name != null && !name.isBlank()) ? name + " (" + to + ")" : to;
+        AfterCommit.run(() -> {
+            notifications.sendWelcome(to, name);
+            // Don't notify the new user themselves if they happen to be an allowlisted admin.
+            var adminIds = users.findAdminIds().stream().filter(id -> !id.equals(newUserId)).toList();
+            alerts.toUsers(adminIds, null, AlertCategory.PLATFORM, AlertSeverity.INFO,
+                    "NEW_SIGNUP", "New signup", who + " just joined ScoutSaaS.", "/admin");
+        });
     }
 
     /** Promote operator/founder accounts to platform ADMIN (config allowlist). Never auto-demotes. */
