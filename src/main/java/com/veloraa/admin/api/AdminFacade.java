@@ -4,6 +4,7 @@ import com.veloraa.support.api.TicketStatus;
 import com.veloraa.support.api.TicketView;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -31,8 +32,11 @@ public interface AdminFacade {
     /** Platform-wide geographic activity (discovered businesses + approximate user locations) for the globe. */
     AdminGeoView geoActivity();
 
-    /** All support tickets, newest first. */
-    List<TicketView> listTickets();
+    /** A page of support tickets, newest first; {@code status} null = all. Paginated for scale. */
+    List<TicketView> listTickets(TicketStatus status, int page, int size);
+
+    /** Ticket counts per status (for the triage-tab badges). */
+    Map<TicketStatus, Long> ticketCounts();
 
     /** Triage a support ticket. */
     TicketView updateTicketStatus(UUID ticketId, TicketStatus status);

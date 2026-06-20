@@ -141,8 +141,13 @@ class AdminService implements AdminFacade {
     }
 
     @Override
-    public List<TicketView> listTickets() {
-        return support.listAll();
+    public List<TicketView> listTickets(TicketStatus status, int page, int size) {
+        return support.listAll(status, page, size);
+    }
+
+    @Override
+    public Map<TicketStatus, Long> ticketCounts() {
+        return support.statusCounts();
     }
 
     @Override
