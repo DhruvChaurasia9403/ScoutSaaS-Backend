@@ -19,7 +19,10 @@ public record TeamPerformanceView(DashboardView dashboard, List<MemberPerformanc
     public record MemberPerformance(
             UUID userId,
             String name,
+            String email,
             String role,
+            boolean gmailConnected,
+            String gmailEmail,
             long sent,
             long replied,
             int replyRatePct,

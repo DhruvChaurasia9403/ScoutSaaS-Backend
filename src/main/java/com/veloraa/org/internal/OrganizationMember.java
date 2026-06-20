@@ -36,6 +36,10 @@ public class OrganizationMember {
     @Column(name = "org_role", nullable = false)
     private OrgRole orgRole;
 
+    /** Workspace-scoped display name the owner can assign (falls back to the user's global name). */
+    @Column(name = "display_name")
+    private String displayName;
+
     @CreatedDate
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -63,6 +67,14 @@ public class OrganizationMember {
 
     public void changeRole(OrgRole orgRole) {
         this.orgRole = orgRole;
+    }
+
+    public String getDisplayName() {
+        return displayName;
+    }
+
+    public void setDisplayName(String displayName) {
+        this.displayName = (displayName == null || displayName.isBlank()) ? null : displayName.trim();
     }
 
     /** Composite primary key (organization_id, user_id). */

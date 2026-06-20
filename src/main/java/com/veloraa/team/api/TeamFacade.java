@@ -26,6 +26,15 @@ public interface TeamFacade {
     /** Change a member's role between MEMBER and ADMIN (never the owner). OWNER only. */
     TeamView changeRole(UUID organizationId, UUID actorUserId, UUID targetUserId, String role);
 
+    /** Assign a workspace display name to a member (null/blank clears it). ADMIN+. */
+    TeamView setMemberName(UUID organizationId, UUID actorUserId, UUID targetUserId, String displayName);
+
+    /**
+     * Push an in-app notification to the team. {@code targetUserId} null = all members; otherwise just
+     * that member. ADMIN+. Returns how many recipients were notified.
+     */
+    int notifyTeam(UUID organizationId, UUID actorUserId, UUID targetUserId, String title, String message);
+
     /** The signed-in user leaves the org themselves (the owner can't leave their own org). */
     void leave(UUID organizationId, UUID userId);
 
