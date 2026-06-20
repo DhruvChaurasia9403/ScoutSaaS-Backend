@@ -48,6 +48,13 @@ class TeamController {
         return team.invite(orgId, principal.userId(), body.email(), body.role());
     }
 
+    /** Re-issue a pending invite's shareable link (rotates the token). */
+    @PostMapping("/orgs/{orgId}/team/invites/{inviteId}/link")
+    java.util.Map<String, String> reissueInvite(@PathVariable UUID orgId, @PathVariable UUID inviteId,
+                                                @AuthenticationPrincipal AuthPrincipal principal) {
+        return java.util.Map.of("token", team.reissueInviteLink(orgId, principal.userId(), inviteId));
+    }
+
     @DeleteMapping("/orgs/{orgId}/team/invites/{inviteId}")
     TeamView revokeInvite(@PathVariable UUID orgId, @PathVariable UUID inviteId,
                           @AuthenticationPrincipal AuthPrincipal principal) {

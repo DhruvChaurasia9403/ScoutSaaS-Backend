@@ -20,6 +20,12 @@ public interface TeamFacade {
     /** Revoke an outstanding invite. ADMIN+. */
     TeamView revokeInvite(UUID organizationId, UUID actorUserId, UUID inviteId);
 
+    /**
+     * Re-issue a pending invite's link: rotate its token + extend expiry, returning the fresh raw
+     * token so the owner can copy + share it directly. The previous link stops working. ADMIN+.
+     */
+    String reissueInviteLink(UUID organizationId, UUID actorUserId, UUID inviteId);
+
     /** Remove a member from the org (never the owner). ADMIN+. */
     TeamView removeMember(UUID organizationId, UUID actorUserId, UUID targetUserId);
 
