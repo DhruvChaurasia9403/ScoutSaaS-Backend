@@ -48,16 +48,19 @@ class TeamService implements TeamFacade {
     private final UserDirectoryFacade users;
     private final NotificationFacade notifications;
     private final OrgInviteRepository invites;
+    private final com.veloraa.alerts.api.AlertFacade alerts;
     private final SecureRandom random = new SecureRandom();
 
     TeamService(OrgFacade orgs, OrgAccessFacade orgAccess, SubscriptionFacade subscriptions,
-                UserDirectoryFacade users, NotificationFacade notifications, OrgInviteRepository invites) {
+                UserDirectoryFacade users, NotificationFacade notifications, OrgInviteRepository invites,
+                com.veloraa.alerts.api.AlertFacade alerts) {
         this.orgs = orgs;
         this.orgAccess = orgAccess;
         this.subscriptions = subscriptions;
         this.users = users;
         this.notifications = notifications;
         this.invites = invites;
+        this.alerts = alerts;
     }
 
     @Override
@@ -157,7 +160,12 @@ class TeamService implements TeamFacade {
     @Transactional
     public TeamView changeRole(UUID organizationId, UUID actorUserId, UUID targetUserId, String roleName) {
         orgAccess.require(organizationId, actorUserId, OrgRole.OWNER); // only the owner reshapes roles
-        orgs.changeMemberRole(organizationId, targetUserId, parseInviteRole(roleName)); // MEMBER or ADMIN only
+        OrgRole newRole = parseInviteRole(roleName);
+        orgs.changeMemberRole(organizationId, targetUserId, newRole); // MEMBER or ADMIN only
+        String orgName = orgs.getOrganization(organizationId).map(o -> o.name()).orElse("your workspace");
+        alerts.toUser(targetUserId, organizationId, com.veloraa.alerts.api.AlertCategory.TEAM,
+                com.veloraa.alerts.api.AlertSeverity.INFO, "ROLE_CHANGED",
+                "Your role changed", "You're now " + newRole.name() + " in " + orgName + ".", "/settings");
         return view(organizationId);
     }
 
@@ -194,6 +202,10 @@ class TeamService implements TeamFacade {
         }
         invite.markAccepted(now);
         String orgName = orgs.getOrganization(organizationId).map(o -> o.name()).orElse("the team");
+        // Tell the existing team a new member joined (not the joiner themselves).
+        alerts.toOrgMembers(organizationId, userId, com.veloraa.alerts.api.AlertCategory.TEAM,
+                com.veloraa.alerts.api.AlertSeverity.SUCCESS, "MEMBER_JOINED",
+                "New teammate", userEmail + " joined " + orgName + ".", "/settings");
         return new AcceptInviteView(organizationId, orgName, invite.getRole().name());
     }
 

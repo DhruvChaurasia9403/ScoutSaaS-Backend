@@ -27,13 +27,15 @@ class ResendMailer implements PlatformMailer {
 
     private final MailProperties properties;
     private final ObjectMapper objectMapper;
+    private final MailControlService mailControl;
     private final HttpClient client = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(5))
             .build();
 
-    ResendMailer(MailProperties properties, ObjectMapper objectMapper) {
+    ResendMailer(MailProperties properties, ObjectMapper objectMapper, MailControlService mailControl) {
         this.properties = properties;
         this.objectMapper = objectMapper;
+        this.mailControl = mailControl;
     }
 
     /** Surface the most common misconfiguration at boot instead of letting it fail silently per-email. */
@@ -51,6 +53,10 @@ class ResendMailer implements PlatformMailer {
     @Override
     public boolean send(String toEmail, String toName, String subject, String html) {
         if (toEmail == null || toEmail.isBlank()) {
+            return false;
+        }
+        if (mailControl.emailsPaused()) {
+            log.info("Outbound platform email is PAUSED (operator kill-switch); skipping \"{}\" to {}", subject, toEmail);
             return false;
         }
         if (properties.getApiKey() == null || properties.getApiKey().isBlank()) {
