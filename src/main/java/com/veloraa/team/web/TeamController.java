@@ -4,6 +4,7 @@ import com.veloraa.auth.api.AuthPrincipal;
 import com.veloraa.org.api.OrgAccessFacade;
 import com.veloraa.org.api.OrgRole;
 import com.veloraa.team.api.AcceptInviteView;
+import com.veloraa.team.api.InviteResult;
 import com.veloraa.team.api.TeamFacade;
 import com.veloraa.team.api.TeamView;
 import jakarta.validation.constraints.NotBlank;
@@ -42,8 +43,8 @@ class TeamController {
     }
 
     @PostMapping("/orgs/{orgId}/team/invites")
-    TeamView invite(@PathVariable UUID orgId, @RequestBody InviteRequest body,
-                    @AuthenticationPrincipal AuthPrincipal principal) {
+    InviteResult invite(@PathVariable UUID orgId, @RequestBody InviteRequest body,
+                        @AuthenticationPrincipal AuthPrincipal principal) {
         return team.invite(orgId, principal.userId(), body.email(), body.role());
     }
 

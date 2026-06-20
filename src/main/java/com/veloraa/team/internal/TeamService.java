@@ -87,7 +87,7 @@ class TeamService implements TeamFacade {
 
     @Override
     @Transactional
-    public TeamView invite(UUID organizationId, UUID actorUserId, String rawEmail, String roleName) {
+    public com.veloraa.team.api.InviteResult invite(UUID organizationId, UUID actorUserId, String rawEmail, String roleName) {
         orgAccess.require(organizationId, actorUserId, OrgRole.ADMIN);
         String email = normalizeEmail(rawEmail);
         if (email == null) {
@@ -129,7 +129,9 @@ class TeamService implements TeamFacade {
         String orgName = orgs.getOrganization(organizationId).map(o -> o.name()).orElse("your team");
         String inviterName = users.findContact(actorUserId).map(UserDirectoryFacade.UserContact::name).orElse(null);
         notifications.sendTeamInvite(email, inviterName, orgName, raw);
-        return view(organizationId);
+        // Also hand the raw token back so the inviter can copy + share the link directly — invite email
+        // delivery isn't guaranteed (e.g. sandbox mail), so the link is the reliable path.
+        return new com.veloraa.team.api.InviteResult(view(organizationId), raw);
     }
 
     @Override

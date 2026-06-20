@@ -48,7 +48,7 @@ class TeamTest {
         UUID owner = seedUser("owner@test.dev");
         UUID org = seedProOrg(owner); // Pro = 2 seats; owner uses 1
 
-        TeamView afterInvite = team.invite(org, owner, "Teammate@Test.dev", "MEMBER");
+        TeamView afterInvite = team.invite(org, owner, "Teammate@Test.dev", "MEMBER").team();
         assertThat(afterInvite.seatsTotal()).isEqualTo(2);
         assertThat(afterInvite.seatsUsed()).isEqualTo(2); // owner + 1 pending invite
         assertThat(afterInvite.invites()).singleElement()
