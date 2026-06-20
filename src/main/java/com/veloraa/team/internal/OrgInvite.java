@@ -73,4 +73,10 @@ class OrgInvite extends BaseEntity {
     void markAccepted(Instant when) {
         this.acceptedAt = when;
     }
+
+    /** Rotate to a fresh token + extend expiry (re-issuing a shareable link; old link stops working). */
+    void reissue(String newTokenHash, Instant newExpiresAt) {
+        this.tokenHash = newTokenHash;
+        this.expiresAt = newExpiresAt;
+    }
 }

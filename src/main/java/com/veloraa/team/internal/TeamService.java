@@ -144,6 +144,17 @@ class TeamService implements TeamFacade {
 
     @Override
     @Transactional
+    public String reissueInviteLink(UUID organizationId, UUID actorUserId, UUID inviteId) {
+        orgAccess.require(organizationId, actorUserId, OrgRole.ADMIN);
+        OrgInvite invite = invites.findByIdAndOrganizationId(inviteId, organizationId)
+                .orElseThrow(() -> AppException.notFound("Invite not found."));
+        String raw = TOKEN_PREFIX + randomToken();
+        invite.reissue(sha256(raw), Instant.now().plus(INVITE_TTL_DAYS, ChronoUnit.DAYS));
+        return raw;
+    }
+
+    @Override
+    @Transactional
     public TeamView removeMember(UUID organizationId, UUID actorUserId, UUID targetUserId) {
         orgAccess.require(organizationId, actorUserId, OrgRole.ADMIN);
         orgs.removeMember(organizationId, targetUserId); // refuses to remove the OWNER
