@@ -1,5 +1,9 @@
 # Deploying ScoutSaaS
 
+> **Render suspending your backend?** See **[HOST-MIGRATION.md](HOST-MIGRATION.md)** for
+> the step-by-step move to an always-on host (Fly.io, with Railway/Koyeb alternatives).
+> A ready-to-use `fly.toml` is committed in this repo.
+
 Three pieces: **Postgres** (Neon), the **Spring Boot backend** (Docker), and the **React SPA** (static host). Free tiers work for a soft launch.
 
 ## 0. Rotate secrets first

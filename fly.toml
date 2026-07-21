@@ -1,0 +1,47 @@
+# Fly.io deploy config for the Veloraa / ScoutSaaS backend.
+#
+# Why Fly.io: the whole point of leaving Render's free tier is to stop the service
+# from being suspended/spun-down. The `auto_stop_machines = 'off'` +
+# `min_machines_running = 1` block below keeps ONE machine running 24/7, so there
+# are no cold starts and no idle suspension. See DEPLOY.md for the full runbook.
+#
+# Deploy: `fly deploy` (builds the repo Dockerfile on Fly's remote builder).
+# Secrets are NEVER put here — set them with `fly secrets set` (see DEPLOY.md).
+
+app = 'veloraa-api'
+primary_region = 'sin' # Singapore: closest Fly region to the India-first user base.
+
+[build]
+  dockerfile = 'Dockerfile'
+
+[env]
+  SPRING_PROFILES_ACTIVE = 'prod'
+  # The Dockerfile listens on ${PORT:-8081}; pin it to the port Fly's proxy forwards to.
+  PORT = '8081'
+
+[http_service]
+  internal_port = 8081
+  force_https = true
+  # Always-on: do NOT stop idle machines, and always keep at least one running.
+  # This is the behaviour Render's free tier lacked.
+  auto_stop_machines = 'off'
+  auto_start_machines = true
+  min_machines_running = 1
+  processes = ['app']
+
+  # Spring Boot + a cold Neon compute can take a while to bind the port on boot;
+  # the grace period keeps Fly from killing the machine before startup finishes.
+  [[http_service.checks]]
+    method = 'GET'
+    path = '/actuator/health'
+    interval = '15s'
+    timeout = '5s'
+    grace_period = '90s'
+
+[[vm]]
+  size = 'shared-cpu-1x'
+  # 512 MB matches the proven-working Render free config (the Dockerfile's JVM flags
+  # are tuned for it). If you see OOM/restart loops under load, bump to 1024 and
+  # redeploy — that's the only change needed.
+  memory = '512mb'
+  cpus = 1
