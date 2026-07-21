@@ -149,6 +149,11 @@ veloraa:
     # exact same query is short-circuited (no upstream call, no charge) until this
     # elapses — stops an exhausted query from being looped to hammer the free source.
     empty-cooldown: ${DISCOVERY_EMPTY_COOLDOWN:PT10M}
+    # Google Places (New) is the PRIMARY lead source when a key is set — richer, more
+    # contactable listings. Leave blank to fall back to the free OpenStreetMap source.
+    # Set GOOGLE_MAPS_API_KEY and enable billing on the Google Cloud project to use it.
+    google:
+      api-key: ${GOOGLE_MAPS_API_KEY:}
   aicost:
     daily-limit: ${AI_DAILY_LIMIT:200}
   ratelimit:

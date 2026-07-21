@@ -33,6 +33,41 @@ public class DiscoveryProperties {
      */
     private Duration emptyCooldown = Duration.ofMinutes(10);
 
+    /**
+     * Google Places (New) is the PRIMARY lead source when configured; OSM/Overpass is
+     * the free fallback used whenever no API key is present. Selection is deterministic
+     * (key present → Google, else OSM), so a lead is always tagged with the source it
+     * actually came from — see {@link LeadSourceRouter}.
+     */
+    private final Google google = new Google();
+
+    public Google getGoogle() {
+        return google;
+    }
+
+    /** {@code veloraa.discovery.google.*}. */
+    public static class Google {
+        /**
+         * Google Maps / Places API key (env {@code GOOGLE_MAPS_API_KEY}). Blank disables
+         * Google and falls discovery back to the free OpenStreetMap source. Requires
+         * billing enabled on the Google Cloud project once set.
+         */
+        private String apiKey = "";
+
+        public String getApiKey() {
+            return apiKey;
+        }
+
+        public void setApiKey(String apiKey) {
+            this.apiKey = apiKey;
+        }
+
+        /** True once a non-blank key is configured. */
+        public boolean isEnabled() {
+            return apiKey != null && !apiKey.isBlank();
+        }
+    }
+
     public int getSearchCost() {
         return searchCost;
     }
